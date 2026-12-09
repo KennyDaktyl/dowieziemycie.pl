@@ -245,6 +245,11 @@ FRONTEND_REVALIDATE_URLS = {
 }
 REVALIDATE_SECRET = os.environ.get("REVALIDATE_SECRET", "")
 
+# IndexNow (apps/content/indexnow.py): an Admin change of a public page
+# submits its URLs to Bing & co. The same key is served by both frontends
+# as /<key>.txt; empty turns submitting off (dev, tests).
+INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY", "")
+
 # Email notifications for the confirm-before-pay booking workflow (see
 # apps/bookings/notifications.py). "console" (dev) prints the message instead
 # of sending it; set EMAIL_BACKEND=smtp + the EMAIL_HOST_* vars in prod.

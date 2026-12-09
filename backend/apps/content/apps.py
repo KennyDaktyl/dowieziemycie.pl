@@ -7,6 +7,7 @@ class ContentConfig(AppConfig):
     verbose_name = 'Treści'
 
     def ready(self):
-        from .revalidation import connect_signals
+        from . import indexnow, revalidation
 
-        connect_signals()
+        revalidation.connect_signals()
+        indexnow.connect_signals()

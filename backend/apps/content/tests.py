@@ -552,6 +552,94 @@ class FrontendRevalidationTests(TestCase):
         urlopen.assert_not_called()
 
 
+@override_settings(INDEXNOW_KEY="testkey")
+class IndexNowTests(TestCase):
+    """An Admin change of a public page submits that page's URLs to
+    IndexNow, in the languages the brand's frontend publishes it in."""
+
+    def _submitted_on_commit(self, change):
+        from unittest import mock
+
+        from django.db import transaction
+
+        from . import indexnow
+
+        submitted = []
+        timers = []
+
+        class ManualTimer:
+            def __init__(self, delay, function):
+                self.function = function
+                timers.append(self)
+
+            def start(self):
+                pass
+
+        with mock.patch.object(indexnow.threading, "Timer", ManualTimer), \
+                mock.patch.object(indexnow, "submit", side_effect=lambda site, urls: submitted.append((site, urls))):
+            with self.captureOnCommitCallbacks(execute=True):
+                with transaction.atomic():
+                    change()
+            for timer in timers:
+                timer.function()
+        return submitted
+
+    def test_a_transfer247_route_and_its_price_row_submit_its_translated_urls_once(self):
+        vehicle = Vehicle.objects.create(name="Volkswagen", plate="IN1", seats=6)
+
+        def change():
+            route = FixedRoute.objects.create(
+                site="transfer247", slug="in-route", category="LOTNISKO",
+                name_pl="R", name_en="R", h1_en="R", body_pl="b", body_en="b",
+            )
+            FixedRouteVehiclePrice.objects.create(route=route, vehicle=vehicle, price=100)
+
+        self.assertEqual(
+            self._submitted_on_commit(change),
+            [("transfer247", [
+                "https://transfer247.pl/en/transfery-lotniskowe/in-route",
+                "https://transfer247.pl/pl/transfery-lotniskowe/in-route",
+            ])],
+        )
+
+    def test_a_dowieziemycie_blog_post_submits_pl_and_en(self):
+        import datetime
+
+        submitted = self._submitted_on_commit(lambda: BlogPost.objects.create(
+            site="dowieziemycie", slug="in-post", title_pl="T", title_en="T", published_at=datetime.date(2026, 1, 1),
+        ))
+        self.assertEqual(
+            submitted,
+            [("dowieziemycie", ["https://dowieziemycie.pl/en/blog/in-post", "https://dowieziemycie.pl/pl/blog/in-post"])],
+        )
+
+    @override_settings(INDEXNOW_KEY="")
+    def test_nothing_is_queued_without_a_key(self):
+        submitted = self._submitted_on_commit(lambda: Tour.objects.create(
+            site="transfer247", slug="in-tour", title_pl="T", title_en="T",
+        ))
+        self.assertEqual(submitted, [])
+
+    def test_submit_posts_host_key_and_key_location(self):
+        import json
+        from unittest import mock
+
+        from .indexnow import submit
+
+        response = mock.MagicMock(status=202)
+        response.__enter__.return_value = response
+        with mock.patch("urllib.request.urlopen", return_value=response) as urlopen:
+            self.assertTrue(submit("transfer247", ["https://transfer247.pl/en/flota"]))
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.indexnow.org/indexnow")
+        self.assertEqual(json.loads(request.data), {
+            "host": "transfer247.pl",
+            "key": "testkey",
+            "keyLocation": "https://transfer247.pl/testkey.txt",
+            "urlList": ["https://transfer247.pl/en/flota"],
+        })
+
+
 @override_settings(MEDIA_ROOT=tempfile.mkdtemp())
 class ServicePageApiTests(APITestCase):
     """Service pages are served per brand, only when published — a subpage
