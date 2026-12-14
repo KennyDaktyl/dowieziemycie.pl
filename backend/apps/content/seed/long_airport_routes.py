@@ -463,3 +463,230 @@ LINK_EDITS = [
     ("transfer-na-lotnisko-balice", "body_pl", {"before_faq": TO_AIRPORT_PL}),
     ("transfer-na-lotnisko-balice", "body_en", {"before_faq": TO_AIRPORT_EN}),
 ]
+
+
+# --- German ----------------------------------------------------------------------
+
+DE = {
+    "balice-warszawa": {
+        "name_de": "Flughafen Krakau-Balice – Warschau",
+        "h1_de": "Transfer vom Flughafen Krakau nach Warschau: Taxi & Privattransfer",
+        "seo_title_de": "Transfer Flughafen Krakau – Warschau ab {price} | Privat-Van",
+        "seo_description_de": (
+            "Privattransfer vom Flughafen Krakau (KRK) nach Warschau: Festpreis ab {price} für den ganzen VW Multivan, "
+            "bis 6 Personen mit Gepäck, von Tür zu Tür, 24/7."
+        ),
+        "body_de": """Sie landen in Krakau, wollen aber nach Warschau? Ihr Fahrer wartet in der Ankunftshalle mit einem Namensschild, hilft mit dem Gepäck und bringt Sie direkt zu Ihrer Adresse in Warschau: nach Hause, ins Hotel oder ins Büro. Sie fahren in einem geräumigen VW Multivan, und der Preis ab {price} gilt für das ganze Fahrzeug mit bis zu 6 Personen, nicht pro Person.
+
+## Was kostet ein Taxi vom Flughafen Krakau nach Warschau?
+
+Ein Festpreis ab {price} für den ganzen Van, vereinbart bei der Buchung. Kein Taxameter, kein Nachtzuschlag, kein Aufpreis für Gepäck oder einen verspäteten Flug. Für 5–6 Personen kostet es etwa so viel wie Schnellzugtickets für alle plus Flughafenzug und Taxi in Warschau, oft weniger.
+
+## Wie lange dauert die Fahrt?
+
+Die Strecke ist rund 300 km lang und führt größtenteils über die Schnellstraße S7. Die Fahrt dauert meist 3,5–4 Stunden von Tür zu Tür, je nach Verkehr bei der Einfahrt nach Warschau.
+
+## Privattransfer oder Zug nach Warschau?
+
+Der Schnellzug von Krakau nach Warschau braucht etwa 2,5 Stunden, aber das ist nur ein Teil der Reise. Zuerst fahren Sie mit dem Flughafenzug nach Kraków Główny (etwa 18 Minuten plus Wartezeit), steigen mit Ihren Koffern um und suchen dann am Bahnhof Warszawa Centralna ein Taxi. In der Praxis sind das 4–4,5 Stunden und bis zu drei Umstiege.
+
+| | Privattransfer | Zug |
+|---|---|---|
+| Preis | ab {price} pro Van, bis 6 Personen | ein Ticket pro Person + Flughafenzug + Taxi in Warschau |
+| Von Tür zu Tür | ja | nein: Flughafen → Kraków Główny → Warszawa Centralna → Taxi |
+| Gepäck | Platz für 6 Personen mit Koffern, Kinderwagen, Ski | Sie tragen es in jeden Zug und wieder heraus |
+| Umstiege | keine | 2–3 |
+| Abfahrt | wenn Sie landen, auch spät nachts | nach Fahrplan |
+
+Der Zug ist die bessere Wahl, wenn Sie allein mit Rucksack reisen. Ein Privattransfer lohnt sich, wenn Sie mehr als einen Koffer pro Person haben, mit Kindern reisen oder spät am Abend landen.
+
+## So läuft die Abholung am Flughafen
+
+Wir verfolgen Ihren Flug, eine Verspätung ist also kein Problem. Ihr Fahrer wartet in der Ankunftshalle mit Ihrem Namen auf einem Schild und begleitet Sie zum Auto. Kindersitze auf Anfrage. Unterwegs können wir kurz für einen Kaffee oder eine Toilettenpause anhalten.
+
+## Buchung und Bezahlung
+
+Buchen Sie online über das Formular oben. Nach der Bestätigung durch den Disponenten zahlen Sie eine Anzahlung mit Karte, den Rest beim Fahrer mit Karte oder bar.
+
+## Häufig gestellte Fragen
+
+**Was kostet ein Taxi vom Flughafen Krakau nach Warschau?**
+Ein Privattransfer kostet ab {price} für den ganzen VW Multivan mit bis zu 6 Personen und Gepäck. Der Preis wird bei der Buchung festgelegt.
+
+**Wie lange dauert die Fahrt vom Flughafen Krakau nach Warschau?**
+Meist 3,5–4 Stunden (rund 300 km über die Schnellstraße S7), vom Flughafen bis zu Ihrer Adresse in Warschau.
+
+**Ist ein Privattransfer besser als der Zug?**
+Für eine Person mit leichtem Gepäck ist der Zug günstiger. Für eine Gruppe von 5–6 Personen mit Koffern sind die Kosten ähnlich, und Sie fahren ohne Umstieg von Tür zu Tür.
+
+**Passt unser ganzes Gepäck hinein?**
+Ja. Der Multivan bietet Platz für 6 Personen mit großen Koffern, dazu einen Kinderwagen oder Ski.
+
+**Was passiert, wenn mein Flug Verspätung hat?**
+Wir verfolgen Ihren Flug und passen die Abholzeit an. Für eine Verspätung zahlen Sie nichts extra.
+
+**Kann ich auch in die andere Richtung buchen, von Warschau zum Flughafen Krakau?**
+Ja. Wir holen Sie an Ihrer Haustür in Warschau ab und bringen Sie zum gleichen Preis zum Flughafen Krakau.
+
+**Fahren Sie auch nachts?**
+Ja, rund um die Uhr, ohne Nachtzuschlag.
+
+**Haben Sie Kindersitze?**
+Ja, kostenlos. Geben Sie bei der Buchung die Anzahl und das Alter der Kinder an.
+""",
+    },
+    "balice-wroclaw": {
+        "name_de": "Flughafen Krakau-Balice – Breslau",
+        "h1_de": "Transfer vom Flughafen Krakau nach Breslau (Wrocław): Taxi & Privattransfer",
+        "seo_title_de": "Transfer Flughafen Krakau – Breslau ab {price} | Privat-Van",
+        "seo_description_de": (
+            "Privattransfer vom Flughafen Krakau (KRK) nach Breslau (Wrocław) über die A4: Festpreis ab {price} für den "
+            "ganzen VW Multivan, bis 6 Personen mit Gepäck, 24/7."
+        ),
+        "body_de": """Einen besseren Flug nach Krakau gefunden, aber unterwegs nach Breslau (Wrocław)? Ihr Fahrer wartet in der Ankunftshalle mit einem Namensschild und bringt Sie über die Autobahn A4 direkt zu Ihrer Adresse in Breslau. Sie fahren in einem VW Multivan, und der Preis ab {price} gilt für das ganze Fahrzeug mit bis zu 6 Personen.
+
+## Was kostet ein Taxi vom Flughafen Krakau nach Breslau?
+
+Ein Festpreis ab {price} für den ganzen Van, vereinbart bei der Buchung. Kein Taxameter, kein Nachtzuschlag, kein Aufpreis für Gepäck oder einen verspäteten Flug.
+
+## Wie lange dauert die Fahrt?
+
+Die Strecke ist rund 260 km lang und führt fast vollständig über die Autobahn A4 via Kattowitz und Oppeln. Die Fahrt dauert meist etwa 3 Stunden.
+
+## Privattransfer oder Zug nach Breslau?
+
+Der Intercity von Krakau nach Breslau braucht etwa 3 Stunden, aber zuerst müssen Sie mit dem Flughafenzug nach Kraków Główny (etwa 18 Minuten plus Wartezeit und Umstieg) und in Breslau vom Bahnhof mit dem Taxi weiter. Von Tür zu Tür sind das 4–4,5 Stunden mit Koffern in der Hand. Ein Privattransfer dauert etwa 3 Stunden, ohne Umstieg.
+
+| | Privattransfer | Zug |
+|---|---|---|
+| Preis | ab {price} pro Van, bis 6 Personen | ein Ticket pro Person + Flughafenzug + Taxi |
+| Von Tür zu Tür | etwa 3 Std. | etwa 4–4,5 Std. |
+| Gepäck | Platz für 6 Personen mit Koffern | Sie tragen es selbst |
+| Umstiege | keine | 2–3 |
+| Abfahrt | wenn Sie landen | nach Fahrplan |
+
+Für eine Person mit leichtem Gepäck ist der Zug günstiger. Der Transfer lohnt sich für Familien und Gruppen mit Koffern, nach einer späten Landung oder wenn die Zeit drängt.
+
+## Abholung, Pausen und Kindersitze
+
+Wir verfolgen Ihren Flug und warten in der Ankunftshalle mit einem Namensschild. Unterwegs können wir für einen Kaffee oder eine Toilettenpause anhalten. Kindersitze auf Anfrage.
+
+## Buchung und Bezahlung
+
+Buchen Sie online über das Formular oben. Nach der Bestätigung zahlen Sie eine Anzahlung mit Karte, den Rest beim Fahrer mit Karte oder bar.
+
+## Häufig gestellte Fragen
+
+**Was kostet ein Taxi vom Flughafen Krakau nach Breslau?**
+Ein Privattransfer kostet ab {price} für den ganzen VW Multivan mit bis zu 6 Personen und Gepäck. Der Preis wird bei der Buchung festgelegt.
+
+**Wie lange dauert die Fahrt vom Flughafen Krakau nach Breslau?**
+Meist etwa 3 Stunden (rund 260 km über die Autobahn A4), vom Flughafen bis zu Ihrer Adresse.
+
+**Ist die Autobahnmaut im Preis enthalten?**
+Ja, der Preis umfasst Kraftstoff und Mautgebühren.
+
+**Ist ein Privattransfer besser als der Zug?**
+Für eine Person mit Rucksack ist der Zug günstiger. Für eine Familie oder Gruppe mit Koffern ist der Transfer etwa eine Stunde schneller, ohne Umstieg und ohne Gepäckschleppen.
+
+**Was passiert, wenn mein Flug Verspätung hat?**
+Wir verfolgen Ihren Flug und passen die Abholzeit an. Für eine Verspätung zahlen Sie nichts extra.
+
+**Kann ich auch in die andere Richtung buchen, von Breslau zum Flughafen Krakau?**
+Ja. Wir holen Sie an Ihrer Haustür in Breslau ab und bringen Sie zum gleichen Preis zum Flughafen Krakau.
+
+**Fahren Sie auch nachts?**
+Ja, rund um die Uhr, ohne Nachtzuschlag.
+
+**Haben Sie Kindersitze?**
+Ja, kostenlos. Geben Sie bei der Buchung die Anzahl und das Alter der Kinder an.
+""",
+    },
+    "balice-rzeszow": {
+        "name_de": "Flughafen Krakau-Balice – Rzeszów",
+        "h1_de": "Transfer vom Flughafen Krakau nach Rzeszów: Taxi & Privattransfer",
+        "seo_title_de": "Transfer Flughafen Krakau – Rzeszów ab {price} | Privat-Van",
+        "seo_description_de": (
+            "Privattransfer vom Flughafen Krakau (KRK) nach Rzeszów und ins Karpatenvorland: Festpreis ab {price} für den "
+            "ganzen VW Multivan, bis 6 Personen mit Gepäck, 24/7."
+        ),
+        "body_de": """Der Flughafen Krakau hat viel mehr Flüge als Rzeszów, deshalb landen viele Reisende nach Südostpolen in Balice. Ihr Fahrer wartet in der Ankunftshalle mit einem Namensschild und bringt Sie über die Autobahn A4 direkt zu Ihrer Haustür in Rzeszów oder einem Ort in der Nähe. Sie fahren in einem VW Multivan, und der Preis ab {price} gilt für das ganze Fahrzeug mit bis zu 6 Personen.
+
+## Was kostet ein Taxi vom Flughafen Krakau nach Rzeszów?
+
+Ein Festpreis ab {price} für den ganzen Van, vereinbart bei der Buchung. Kein Taxameter, kein Nachtzuschlag, kein Aufpreis für Gepäck oder einen verspäteten Flug. Wir fahren auch in Orte rund um Rzeszów: Geben Sie einfach die Adresse im Buchungsformular ein.
+
+## Wie lange dauert die Fahrt?
+
+Die Strecke ist rund 180 km lang und führt fast vollständig über die Autobahn A4 via Tarnów. Die Fahrt dauert meist etwa 2 Stunden.
+
+## Privattransfer oder Zug nach Rzeszów?
+
+Der Zug von Krakau nach Rzeszów ist schnell und günstig, fährt aber ab Kraków Główny. Dorthin müssen Sie zuerst mit dem Flughafenzug (etwa 18 Minuten plus Wartezeit), dann mit Gepäck umsteigen und in Rzeszów vom Bahnhof nach Hause kommen. Mit Koffern und Kindern sind das meist etwa 3 Stunden. Ein Privattransfer dauert etwa 2 Stunden von Tür zu Tür, auch nach einer späten Landung, wenn keine Züge mehr fahren.
+
+| | Privattransfer | Zug |
+|---|---|---|
+| Preis | ab {price} pro Van, bis 6 Personen | ein Ticket pro Person + Flughafenzug + Taxi |
+| Von Tür zu Tür | etwa 2 Std. | etwa 2,5–3 Std. |
+| Gepäck | Platz für 6 Personen mit Koffern | Sie tragen es selbst |
+| Orte außerhalb von Rzeszów | ja | nein |
+| Späte Ankunft | ja, 24/7 | je nach Fahrplan |
+
+Wenn Sie allein mit Rucksack reisen und tagsüber landen, reicht der Zug. Familien auf dem Heimweg aus dem Urlaub, Gruppen mit viel Gepäck und Menschen, die außerhalb der Stadt wohnen, wählen meist den Transfer.
+
+## Abholung und Kindersitze
+
+Wir verfolgen Ihren Flug und warten in der Ankunftshalle mit einem Namensschild. Kindersitze auf Anfrage.
+
+## Buchung und Bezahlung
+
+Buchen Sie online über das Formular oben. Nach der Bestätigung zahlen Sie eine Anzahlung mit Karte, den Rest beim Fahrer mit Karte oder bar.
+
+## Häufig gestellte Fragen
+
+**Was kostet ein Taxi vom Flughafen Krakau nach Rzeszów?**
+Ein Privattransfer kostet ab {price} für den ganzen VW Multivan mit bis zu 6 Personen und Gepäck. Der Preis wird bei der Buchung festgelegt.
+
+**Wie lange dauert die Fahrt vom Flughafen Krakau nach Rzeszów?**
+Meist etwa 2 Stunden (rund 180 km über die Autobahn A4), vom Flughafen bis zu Ihrer Adresse.
+
+**Fahren Sie auch in Orte rund um Rzeszów?**
+Ja. Geben Sie die genaue Adresse im Buchungsformular ein, wir bestätigen den Preis bei der Buchung.
+
+**Ist ein Privattransfer besser als der Zug?**
+Für eine Person mit Rucksack ist der Zug günstiger. Für eine Familie oder Gruppe mit Koffern ist der Transfer schneller, ohne Umstieg, und bringt Sie bis vor die Haustür, auch nachts.
+
+**Was passiert, wenn mein Flug Verspätung hat?**
+Wir verfolgen Ihren Flug und passen die Abholzeit an. Für eine Verspätung zahlen Sie nichts extra.
+
+**Kann ich auch in die andere Richtung buchen, von Rzeszów zum Flughafen Krakau?**
+Ja. Wir holen Sie an Ihrer Haustür ab und bringen Sie zum gleichen Preis zum Flughafen Krakau.
+
+**Fahren Sie auch nachts?**
+Ja, rund um die Uhr, ohne Nachtzuschlag.
+
+**Haben Sie Kindersitze?**
+Ja, kostenlos. Geben Sie bei der Buchung die Anzahl und das Alter der Kinder an.
+""",
+    },
+}
+
+for _route in ROUTES:
+    _route.update(DE[_route["slug"]])
+
+LIST_DE = """- [Flughafen Krakau – Warschau](/transfery-lotniskowe/balice-warszawa)
+- [Flughafen Krakau – Breslau](/transfery-lotniskowe/balice-wroclaw)
+- [Flughafen Krakau – Rzeszów](/transfery-lotniskowe/balice-rzeszow)"""
+
+TO_AIRPORT_DE = (
+    "Sie fliegen ab Krakau und wohnen in Warschau, Breslau oder Rzeszów? Wir holen Sie an der Haustür ab, siehe "
+    "[Warschau – Flughafen Krakau](/transfery-lotniskowe/balice-warszawa)."
+)
+
+FAQ_HEADINGS += ("## Häufig gestellte Fragen",)
+
+LINK_EDITS += [
+    ("balice-krakow", "body_de", {"headings": ("## Beliebte Strecken ab Flughafen Krakau",), "block": LIST_DE}),
+    ("balice-zakopane", "body_de", {"headings": ("## Weitere Strecken ab Flughafen Balice",), "block": LIST_DE}),
+    ("transfer-na-lotnisko-balice", "body_de", {"before_faq": TO_AIRPORT_DE}),
+]

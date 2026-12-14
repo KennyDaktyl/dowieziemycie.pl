@@ -15,6 +15,7 @@ PHOTO_SOURCE = "balice-zakopane"
 TEXT_FIELDS = [
     "name_pl", "name_en", "h1_pl", "h1_en", "seo_title_pl", "seo_title_en",
     "seo_description_pl", "seo_description_en", "body_pl", "body_en",
+    "name_de", "h1_de", "seo_title_de", "seo_description_de", "body_de",
 ]
 
 
