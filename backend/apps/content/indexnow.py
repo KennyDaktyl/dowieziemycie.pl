@@ -145,6 +145,15 @@ def _flush():
         submit(site, batch[site])
 
 
+def flush_now():
+    """Submit whatever is queued right away — for management commands, which
+    exit before the flush timer would fire."""
+    with _lock:
+        if _timer is not None:
+            _timer.cancel()
+    _flush()
+
+
 def _on_change(sender, instance, **kwargs):
     if kwargs.get("raw") or not settings.INDEXNOW_KEY:
         return

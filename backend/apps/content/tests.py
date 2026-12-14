@@ -845,3 +845,71 @@ class GoodsTransportPricingTests(APITestCase):
                     texts = [v for item in value if isinstance(item, dict) for v in item.values() if isinstance(v, str)]
                 for text in texts:
                     self.assertIsNone(amount.search(text), f"{module.__name__}.{name}: {amount.search(text)}")
+
+
+class AddLongAirportRoutesTests(TestCase):
+    def setUp(self):
+        Vehicle.objects.create(name="Toyota", model="Auris Hybrid", plate="A1", seats=4, is_active=True)
+        self.van = Vehicle.objects.create(name="Volkswagen", model="Multivan", plate="M1", seats=6)
+        FixedRoute.objects.filter(site="transfer247").delete()
+        common = {"site": "transfer247", "category": "LOTNISKO", "name_en": "x"}
+        FixedRoute.objects.create(
+            slug="balice-krakow", name_pl="K", order=0, **common,
+            body_en="Intro\n\n## Popular routes from Krakow Airport (KRK)\n\n- [Z](/z)\n\n## FAQ\n\n**Q?**\nA.",
+            body_pl="Wstęp\r\n\r\n## Najczęściej zadawane pytania\r\n\r\n**P?**\r\nO.",
+        )
+        FixedRoute.objects.create(
+            slug="balice-zakopane", name_pl="Z", order=5, **common,
+            body_pl="Wstęp\n\n## Inne kierunki z lotniska Balice\n\nAkapit.\n\n## Najczęściej zadawane pytania",
+            body_en="Intro only",
+        )
+        FixedRoute.objects.create(
+            slug="transfer-na-lotnisko-balice", name_pl="N", order=2, **common,
+            body_pl="Wstęp\n\n## Najczęściej zadawane pytania\n\n**P?**\nO.", body_en="Intro.",
+        )
+
+    def test_creates_routes_and_links_idempotently(self):
+        from django.core.management import call_command
+
+        from .seed.long_airport_routes import MARKER
+
+        for _ in range(2):
+            out = io.StringIO()
+            call_command("add_long_airport_routes", stdout=out)
+
+        routes = FixedRoute.objects.filter(slug__in=["balice-warszawa", "balice-wroclaw", "balice-rzeszow"])
+        self.assertEqual(sorted(r.order for r in routes), [6, 7, 8], "after the last airport route, stable on rerun")
+        warszawa = routes.get(slug="balice-warszawa")
+        price = warszawa.vehicle_prices.get()
+        self.assertEqual((price.vehicle, price.price, price.price_eur), (self.van, 1199, 285))
+        self.assertEqual(warszawa.default_dropoff["label"], "Warszawa Centrum")
+        self.assertIn("## Najczęściej zadawane pytania", warszawa.body_pl)
+
+        krakow = FixedRoute.objects.get(slug="balice-krakow")
+        self.assertEqual(krakow.body_en.count(MARKER), 1)
+        self.assertLess(krakow.body_en.index("](/z)"), krakow.body_en.index(MARKER))
+        self.assertLess(krakow.body_en.index(MARKER), krakow.body_en.index("## FAQ"))
+        # PL had no route list: a new section before the FAQ, CRLF kept.
+        self.assertEqual(krakow.body_pl.count(MARKER), 1)
+        self.assertIn("\r\n## Popularne trasy z lotniska Balice\r\n", krakow.body_pl)
+        self.assertNotIn("\n", krakow.body_pl.replace("\r\n", ""))
+        self.assertLess(krakow.body_pl.index(MARKER), krakow.body_pl.index("## Najczęściej"))
+
+        zakopane = FixedRoute.objects.get(slug="balice-zakopane")
+        self.assertIn("Akapit.\n\n- [Transfer z lotniska Balice do Warszawy]", zakopane.body_pl)
+        self.assertEqual(zakopane.body_en, "Intro only", "no anchor heading: left alone, printed for Admin")
+        self.assertIn("wklej ręcznie w Admin", out.getvalue())
+
+        na_lotnisko = FixedRoute.objects.get(slug="transfer-na-lotnisko-balice")
+        self.assertIn("Rzeszowa? Zabierzemy", na_lotnisko.body_pl)
+        self.assertLess(na_lotnisko.body_pl.index(MARKER), na_lotnisko.body_pl.index("## Najczęściej"))
+        self.assertTrue(na_lotnisko.body_en.startswith("Intro.\n\nFlying out of Krakow"))
+
+    def test_seed_texts_contain_no_amounts(self):
+        from .seed.long_airport_routes import ROUTES
+
+        amount = re.compile(r"\b\d[\d\s,.]*\s?(?:zł|PLN|€|EUR)")
+        for route in ROUTES:
+            for field, value in route.items():
+                if field.startswith(("body", "seo", "h1", "name")):
+                    self.assertIsNone(amount.search(value), f"{route['slug']}.{field}")
