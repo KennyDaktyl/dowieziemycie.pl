@@ -193,6 +193,38 @@ class TimeSlotConflictTests(TestCase):
         res = self._post_booking(anchor + timedelta(minutes=15))
         self.assertEqual(res.status_code, 400)
 
+    def test_tour_over_six_hours_blocks_its_whole_day_both_ways(self):
+        from datetime import datetime
+
+        from apps.content.models import Tour
+
+        from .availability import has_conflicting_booking
+
+        def at(day, hour):
+            return timezone.make_aware(datetime(2027, 7, day, hour))
+
+        def blocked(when, **kwargs):
+            return has_conflicting_booking(when, site="transfer247", **kwargs)
+
+        tour = Tour.objects.create(slug="long-day", site="transfer247", title_pl="x", title_en="x")
+        booking = self.Booking.objects.create(
+            customer=self.customer, pickup_address="X", dropoff_address="Y", site="transfer247", tour=tour,
+            scheduled_at=at(10, 10), duration_minutes=480, status=self.Booking.Status.POTWIERDZONA,
+        )
+        self.assertTrue(blocked(at(10, 3)))
+        self.assertTrue(blocked(at(10, 22)))
+        self.assertFalse(blocked(at(9, 20)))
+        self.assertFalse(blocked(at(11, 5)))
+        # exactly 6 hours is not "over": only the tour itself and the buffer
+        self.Booking.objects.filter(pk=booking.pk).update(duration_minutes=360)
+        self.assertFalse(blocked(at(10, 3)))
+        self.assertTrue(blocked(at(10, 15)))
+        self.assertFalse(blocked(at(10, 19)))
+        # a long ride (not a tour) never takes the whole day, a new long tour does
+        self.Booking.objects.filter(pk=booking.pk).update(tour=None, duration_minutes=60, scheduled_at=at(10, 20))
+        self.assertFalse(blocked(at(10, 8), duration_minutes=510))
+        self.assertTrue(blocked(at(10, 8), duration_minutes=480, is_tour=True))
+
     def test_allows_new_booking_outside_the_buffer(self):
         anchor = timezone.now() + timedelta(hours=5)
         other_customer = Customer.objects.create(phone="+48500999888")

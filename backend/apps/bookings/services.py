@@ -52,7 +52,7 @@ def confirm_booking(booking: Booking, price=None, deposit_amount=None, deposit_a
 
         if has_conflicting_booking(
             booking.scheduled_at, booking.site, exclude_booking_id=booking.id,
-            duration_minutes=booking.duration_minutes,
+            duration_minutes=booking.duration_minutes, is_tour=booking.tour_id is not None,
         ):
             raise BookingConfirmError(
                 "Tego terminu nie można już potwierdzić — koliduje z inną, już potwierdzoną rezerwacją."
@@ -104,7 +104,7 @@ def extend_payment_deadline(booking: Booking, minutes: int | None = None) -> Boo
                 )
             if has_conflicting_booking(
                 booking.scheduled_at, booking.site, exclude_booking_id=booking.id,
-                duration_minutes=booking.duration_minutes,
+                duration_minutes=booking.duration_minutes, is_tour=booking.tour_id is not None,
             ):
                 raise BookingConfirmError(
                     "Nie można wznowić — termin został w międzyczasie zajęty przez inną rezerwację."
@@ -133,6 +133,7 @@ def validate_payable(booking: Booking) -> None:
         raise BookingPaymentError("Czas na zapłatę zaliczki minął.")
     if has_conflicting_booking(
         booking.scheduled_at, booking.site, exclude_booking_id=booking.id, duration_minutes=booking.duration_minutes,
+        is_tour=booking.tour_id is not None,
     ):
         raise BookingPaymentError(
             "Ten termin został w międzyczasie zajęty przez inną rezerwację. Skontaktuj się z nami."

@@ -360,7 +360,10 @@ class CatalogBookingCreateSerializer(serializers.Serializer):
             catalog_item = Tour.objects.filter(slug=attrs["tour_slug"], site=site_code).first()
         duration_minutes = catalog_item.duration_minutes if catalog_item else None
 
-        if has_conflicting_booking(attrs["scheduled_at"], site_code, duration_minutes=duration_minutes):
+        if has_conflicting_booking(
+            attrs["scheduled_at"], site_code, duration_minutes=duration_minutes,
+            is_tour=isinstance(catalog_item, Tour),
+        ):
             raise serializers.ValidationError(
                 "Ten termin nie jest dostępny — inny kurs jest zaplanowany zbyt blisko tej godziny. "
                 "Wybierz proszę inną godzinę."
