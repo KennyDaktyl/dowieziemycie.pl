@@ -7,6 +7,7 @@ from .views import (
     CancelMyBookingView,
     CatalogBookingCreateView,
     CreatePaymentIntentView,
+    DaysOffView,
     LocalFarePolicyView,
     PaymentLinkView,
     PricingTierListView,
@@ -18,6 +19,7 @@ from .views import (
 urlpatterns = [
     path("pricing-tiers/", PricingTierListView.as_view(), name="pricing-tiers"),
     path("local-fare-policy/", LocalFarePolicyView.as_view(), name="local-fare-policy"),
+    path("days-off/", DaysOffView.as_view(), name="days-off"),
     path("route-estimate/", RouteEstimateView.as_view(), name="route-estimate"),
     path("coupons/validate/", ValidateCouponView.as_view(), name="coupon-validate"),
     path("bookings/", BookingCreateView.as_view(), name="booking-create"),

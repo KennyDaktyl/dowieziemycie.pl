@@ -3,8 +3,8 @@ from rest_framework import serializers
 
 from config.sites import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES
 
-from .availability import assert_bookings_open, has_conflicting_booking
-from .models import Booking, Coupon, LocalFarePolicy, PricingTier
+from .availability import assert_bookings_open, assert_not_day_off, has_conflicting_booking
+from .models import Booking, Coupon, DaysOff, LocalFarePolicy, PricingTier
 from .payments import currency_for_language, deposit_in_currency, outstanding_in_currency
 from .pricing import estimate_price
 from .routing import get_route_distance_km
@@ -67,6 +67,12 @@ def _active_fleet_max_seats() -> int:
     from apps.fleet.models import Vehicle
 
     return Vehicle.objects.filter(is_active=True).aggregate(max_seats=Max("seats"))["max_seats"] or 1
+
+
+class DaysOffSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DaysOff
+        fields = ["date_from", "date_to", "message_pl", "message_en", "message_de"]
 
 
 class PricingTierSerializer(serializers.ModelSerializer):
@@ -230,6 +236,7 @@ class BookingCreateSerializer(serializers.ModelSerializer):
         assert_bookings_open(self.context["request"].site_code)
 
         site_code = self.context["request"].site_code
+        assert_not_day_off(attrs["scheduled_at"], site_code, attrs.get("language", DEFAULT_LANGUAGE))
         # passenger_count defaults to 1 on the model (Meta.fields pulls it in
         # as an auto-generated, not-required field) — the map-based booking
         # form on dowieziemycie.pl doesn't collect it, so it's routinely
@@ -346,6 +353,7 @@ class CatalogBookingCreateSerializer(serializers.Serializer):
 
         site_code = self.context["request"].site_code
         assert_bookings_open(site_code)
+        assert_not_day_off(attrs["scheduled_at"], site_code, attrs["language"])
         attrs["child_seat_ages"] = _validate_child_seat_ages(
             attrs.get("child_seat_ages", []), attrs["passenger_count"]
         )

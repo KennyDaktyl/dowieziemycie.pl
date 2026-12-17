@@ -1,11 +1,12 @@
 from datetime import timedelta
 
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.shortcuts import redirect
 from django.utils import timezone
 from django.utils.html import format_html
 
-from .models import Booking, BookingSettings, Coupon, LocalFarePolicy, Payment, PricingTier
+from .availability import COMMITTED_STATUSES
+from .models import Booking, BookingSettings, Coupon, DaysOff, LocalFarePolicy, Payment, PricingTier
 from .notifications import send_payment_link_sms
 from .payment_links import PaymentLinkError, amount_due, payment_link_url
 from .payments import default_deposit, format_amount
@@ -61,6 +62,34 @@ class BookingSettingsAdmin(admin.ModelAdmin):
         "site", "bookings_paused", "deposit_amount", "deposit_amount_eur", "deposit_max_percent",
         "payment_window_minutes", "eur_exchange_rate", "driver_buffer_minutes", "dispatcher_phone", "dispatcher_email",
     )
+
+
+@admin.register(DaysOff)
+class DaysOffAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "is_active", "site")
+    list_editable = ("is_active",)
+    fields = ("is_active", "date_from", "date_to", "site", "message_pl", "message_en", "message_de")
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        # The block only concerns new bookings — say which accepted ones remain.
+        if not obj.is_active:
+            return
+        rides = Booking.objects.filter(
+            scheduled_at__date__gte=obj.date_from, scheduled_at__date__lte=obj.date_to,
+            scheduled_at__gte=timezone.now(), status__in=[Booking.Status.NOWA, *COMMITTED_STATUSES],
+        )
+        if obj.site:
+            rides = rides.filter(site=obj.site)
+        if rides:
+            listed = ", ".join(
+                f"nr {ride.pk} ({timezone.localtime(ride.scheduled_at):%d.%m.%Y %H:%M})" for ride in rides
+            )
+            self.message_user(
+                request,
+                f"Uwaga: w tym okresie są już wcześniejsze rezerwacje: {listed}. Nie zostały odwołane.",
+                messages.WARNING,
+            )
 
 
 @admin.register(Booking)

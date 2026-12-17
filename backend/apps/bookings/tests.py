@@ -1807,3 +1807,85 @@ class DepositInBothCurrenciesTests(TestCase):
         BookingAdmin(self.Booking, dj_admin.site).save_model(request, booking, MagicMock(changed_data=["status"]), True)
         booking.refresh_from_db()
         self.assertEqual((booking.deposit_amount, booking.deposit_amount_eur), (75, 18))
+
+
+class DaysOffTests(TestCase):
+    """An admin-entered holiday blocks its own days (inclusive), nothing else."""
+
+    def setUp(self):
+        from datetime import date
+
+        from .models import DaysOff
+
+        self.client = APIClient()
+        token = str(RefreshToken.for_user(Customer.objects.create(phone="+48500222333")).access_token)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        self.year = timezone.localdate().year + 1
+        self.period = DaysOff.objects.create(date_from=date(self.year, 1, 1), date_to=date(self.year, 1, 15))
+
+    def _post(self, month, day, hour, minute=0, **extra):
+        from datetime import datetime
+
+        when = timezone.make_aware(datetime(self.year, month, day, hour, minute))
+        return self.client.post(
+            "/api/bookings/", {**VALID_BOOKING, "scheduled_at": when.isoformat(), **extra}, format="json")
+
+    def _listed(self, site="dowieziemycie"):
+        return len(self.client.get("/api/days-off/", HTTP_X_SITE=site).json())
+
+    def test_blocks_first_to_last_day_in_the_customers_language(self):
+        self.assertEqual(self._post(1, 1, 0, 5).status_code, 400)
+        res = self._post(1, 15, 23, 30, language="en")
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("We are closed", str(res.data))
+        self.assertEqual(self._post(1, 16, 8).status_code, 201)
+
+    def test_catalog_bookings_are_blocked_too(self):
+        from datetime import datetime
+
+        from apps.content.models import FixedRoute, FixedRouteVehiclePrice
+        from apps.fleet.models import Vehicle
+
+        van = Vehicle.objects.create(name="V", model="M", plate="DO1", seats=6)
+        route = FixedRoute.objects.create(slug="do-x", site="transfer247", name_pl="x", name_en="x")
+        FixedRouteVehiclePrice.objects.create(route=route, vehicle=van, price=100)
+        body = {
+            "fixed_route_slug": "do-x", "vehicle_id": van.pk, "passenger_count": 1, "pickup_details": "A",
+            "dropoff_details": "B", "customer_name": "T", "language": "de",
+        }
+        for day, status in ((10, 400), (20, 201)):
+            when = timezone.make_aware(datetime(self.year, 1, day, 12)).isoformat()
+            res = self.client.post(
+                "/api/bookings/catalog/", {**body, "scheduled_at": when}, format="json", HTTP_X_SITE="transfer247")
+            self.assertEqual(res.status_code, status, res.data)
+
+    def test_only_active_periods_of_the_site_count(self):
+        self.assertEqual((self._listed(), self._listed("transfer247")), (1, 1))
+        self.period.site = "transfer247"
+        self.period.save()
+        self.assertEqual((self._listed(), self._listed("transfer247")), (0, 1))
+        self.assertEqual(self._post(1, 5, 12).status_code, 201)
+        self.period.is_active = False
+        self.period.save()
+        self.assertEqual(self._listed("transfer247"), 0)
+
+    def test_finished_period_disappears(self):
+        today = timezone.localdate()
+        self.period.date_from, self.period.date_to = today - timedelta(days=5), today - timedelta(days=1)
+        self.period.save()
+        self.assertEqual(self._listed(), 0)
+
+    def test_admin_refuses_reversed_dates_and_lists_existing_rides(self):
+        from .models import Booking, DaysOff
+
+        User.objects.create_superuser("boss", password="x")
+        browser = self.client_class()
+        browser.login(username="boss", password="x")
+        url = "/admin/bookings/daysoff/add/"
+        res = browser.post(url, {"is_active": "on", "date_from": "2027-01-01", "date_to": "2026-01-15"})
+        self.assertContains(res, "sprawdź rok")
+        self.assertEqual(self._post(2, 3, 12).status_code, 201)
+        res = browser.post(
+            url, {"is_active": "on", "date_from": f"{self.year}-02-01", "date_to": f"{self.year}-02-05"}, follow=True)
+        self.assertContains(res, f"nr {Booking.objects.get().pk} ")
+        self.assertEqual(DaysOff.objects.count(), 2)

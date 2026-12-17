@@ -7,7 +7,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Booking, Coupon, LocalFarePolicy, Payment, PricingTier
+from .models import Booking, Coupon, DaysOff, LocalFarePolicy, Payment, PricingTier
 from .notifications import notify_customer_of_payment_received, notify_dispatcher_of_customer_cancellation
 from .payment_links import PaymentLinkError, expire_open_checkout_sessions, resolve_payment_link
 from .payments import (
@@ -23,6 +23,7 @@ from .serializers import (
     BookingCreateSerializer,
     BookingSerializer,
     CatalogBookingCreateSerializer,
+    DaysOffSerializer,
     LocalFarePolicySerializer,
     PricingTierSerializer,
     RouteEstimateRequestSerializer,
@@ -55,6 +56,18 @@ class LocalFarePolicyView(APIView):
         if not policy:
             return Response(None)
         return Response(LocalFarePolicySerializer(policy).data)
+
+
+class DaysOffView(generics.ListAPIView):
+    """GET /api/days-off/ — active periods without work that aren't over yet;
+    the booking form shows them as a banner and refuses those dates."""
+
+    permission_classes = [AllowAny]
+    serializer_class = DaysOffSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return DaysOff.current_for_site(self.request.site_code)
 
 
 class ValidateCouponView(APIView):

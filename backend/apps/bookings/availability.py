@@ -18,7 +18,7 @@ from datetime import datetime, time, timedelta
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Booking, BookingSettings
+from .models import Booking, BookingSettings, DaysOff
 
 # Only these statuses represent a driver actually being committed to a
 # time slot. NOWA hasn't been confirmed yet; ANULOWANA/ZAKONCZONA are over.
@@ -92,9 +92,23 @@ def has_conflicting_booking(
     return overlapping >= driver_count
 
 
+DAYS_OFF_ERRORS = {
+    "pl": "W tym terminie nie pracujemy. Wybierz prosimy inną datę.",
+    "en": "We are closed on this date. Please choose another day.",
+    "de": "An diesem Tag arbeiten wir nicht. Bitte wählen Sie ein anderes Datum.",
+}
+
+
+def assert_not_day_off(scheduled_at, site: str, language: str = "pl") -> None:
+    """Rejects a ride on a day covered by an active DaysOff period."""
+    day = timezone.localtime(scheduled_at).date()
+    if DaysOff.current_for_site(site).filter(date_from__lte=day, date_to__gte=day).exists():
+        raise serializers.ValidationError(DAYS_OFF_ERRORS.get(language, DAYS_OFF_ERRORS["pl"]))
+
+
 def assert_bookings_open(site: str) -> None:
     """Used by both booking-creation serializers — the only thing that
-    should ever block a new booking outright is the admin's explicit
+    should ever block all new bookings is the admin's explicit
     BookingSettings.bookings_paused switch (see AvailabilityView for the
     same rule on the read side). A driver's live status is not a valid
     reason: a booking can be made weeks before whichever driver ends up

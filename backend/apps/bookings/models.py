@@ -1,5 +1,7 @@
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 from apps.accounts.models import Customer
 from apps.fleet.models import Driver
@@ -74,6 +76,50 @@ class BookingSettings(models.Model):
     def for_site(cls, site: str) -> "BookingSettings":
         settings, _ = cls.objects.get_or_create(site=site)
         return settings
+
+
+class DaysOff(models.Model):
+    """A period the driver doesn't work (holiday). While active it is shown
+    above the booking form and no ride can be booked for those days; other
+    dates stay bookable (unlike BookingSettings.bookings_paused)."""
+
+    is_active = models.BooleanField(
+        "aktywna", default=True,
+        help_text="Włączona: baner nad formularzem i blokada tych dni. Wyłączona: strona działa normalnie.",
+    )
+    date_from = models.DateField("od (pierwszy dzień wolny)")
+    date_to = models.DateField("do (ostatni dzień wolny, włącznie)")
+    site = models.CharField(
+        "strona", max_length=20, choices=SITE_CHOICES, blank=True, help_text="Puste = obie strony.",
+    )
+    message_pl = models.CharField(
+        "własny tekst (PL)", max_length=300, blank=True,
+        help_text=(
+            "Opcjonalnie. Puste pole = gotowy tekst w danym języku: „W tych dniach nie pracujemy…”. "
+            "Daty są zawsze pokazywane w nagłówku banera, nie trzeba ich tu wpisywać."
+        ),
+    )
+    message_en = models.CharField("własny tekst (EN)", max_length=300, blank=True)
+    message_de = models.CharField("własny tekst (DE)", max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-date_from"]
+        verbose_name = "Przerwa w pracy (urlop)"
+        verbose_name_plural = "Przerwy w pracy (urlop)"
+
+    def __str__(self):
+        return f"{self.date_from:%d.%m.%Y} – {self.date_to:%d.%m.%Y}"
+
+    def clean(self):
+        if self.date_from and self.date_to and self.date_to < self.date_from:
+            raise ValidationError({"date_to": "Data „do” jest wcześniejsza niż data „od” — sprawdź rok."})
+
+    @classmethod
+    def current_for_site(cls, site: str):
+        """Active periods that aren't over yet, soonest first."""
+        return cls.objects.filter(
+            is_active=True, site__in=["", site], date_to__gte=timezone.localdate(),
+        ).order_by("date_from")
 
 
 class PricingTier(models.Model):
