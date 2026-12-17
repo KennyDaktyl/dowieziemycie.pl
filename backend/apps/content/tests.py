@@ -913,3 +913,71 @@ class AddLongAirportRoutesTests(TestCase):
             for field, value in route.items():
                 if field.startswith(("body", "seo", "h1", "name")):
                     self.assertIsNone(amount.search(value), f"{route['slug']}.{field}")
+
+
+class ApplyZakopaneContentTests(TestCase):
+    """Runs on whatever the migrations seed, with the exact phrases the
+    command corrects put in place (production texts were edited in Admin)."""
+
+    def setUp(self):
+        from .seed.zakopane_2026_12 import EDITS, TRANSLATIONS
+
+        self.models = {"route": FixedRoute, "tour": Tour, "post": BlogPost}
+        Vehicle.objects.create(name="Volkswagen", model="Multivan", plate="M1", seats=6)
+        texts = {}
+        for kind, slug, field, old, _ in EDITS:
+            texts.setdefault((kind, slug), {}).setdefault(field, []).append(old)
+        for (kind, slug), fields in texts.items():
+            names = {"title_pl": "x", "title_en": "x"} if kind != "route" else {
+                "name_pl": "x", "name_en": "x", "category": "LOTNISKO" if slug != "krakow-zakopane" else "TRANSFER"}
+            if kind == "post":
+                names["published_at"] = "2026-01-01"
+            self.models[kind].objects.update_or_create(slug=slug, defaults={
+                "site": "transfer247", **names, **{f: "\r\n\r\n".join(olds) for f, olds in fields.items()}})
+        BlogPost.objects.filter(slug__in=TRANSLATIONS).update(body_en="", body_de="")
+
+    def _run(self):
+        from django.core.management import call_command
+
+        call_command("apply_zakopane_content", stdout=io.StringIO())
+
+    def test_applies_once_and_keeps_later_admin_edits(self):
+        self._run()
+        tour = Tour.objects.get(slug="krakow-zakopane", site="transfer247")
+        price = tour.vehicle_prices.get()
+        self.assertEqual((price.price, price.price_eur), (999, 238))
+        self.assertEqual(tour.duration_minutes, 600)
+        route = FixedRoute.objects.get(slug="balice-zakopane")
+        self.assertEqual(route.duration, "ok. 1 h 45 min – 2 h")
+        self.assertIn("/wycieczki/krakow-zakopane", route.body_de)
+        to_airport = FixedRoute.objects.get(slug="transfer-na-lotnisko-balice")
+        self.assertEqual(to_airport.h1_pl, "Transfer na lotnisko Balice z Krakowa", "no amount in the h1")
+        self.assertNotIn("\n", BlogPost.objects.get(
+            slug="balice-zakopane-ile-kosztuje").body_pl.replace("\r\n", ""), "CRLF kept")
+
+        tour.vehicle_prices.update(price=1050)
+        Tour.objects.filter(pk=tour.pk).update(body_pl="Zmienione w Adminie")
+        before = route.updated_at
+        self._run()
+        tour.refresh_from_db()
+        route.refresh_from_db()
+        self.assertEqual((tour.body_pl, tour.vehicle_prices.get().price), ("Zmienione w Adminie", 1050))
+        self.assertEqual(route.updated_at, before, "unchanged pages keep their sitemap lastmod")
+
+    def test_unknown_text_saves_nothing(self):
+        from django.core.management.base import CommandError
+
+        FixedRoute.objects.filter(slug="katowice-krakow").update(body_en="Rewritten in Admin.")
+        with self.assertRaises(CommandError):
+            self._run()
+        self.assertFalse(Tour.objects.filter(slug="krakow-zakopane", site="transfer247").exists())
+
+    def test_links_resolve(self):
+        self._run()
+        InternalCmsLinkIntegrityTests.test_no_locale_prefixed_markdown_links(self)
+
+    def _all_internal_links(self):
+        return InternalCmsLinkIntegrityTests._all_internal_links(self)
+
+    TEXT_FIELDS = InternalCmsLinkIntegrityTests.TEXT_FIELDS
+    LINK_RE = InternalCmsLinkIntegrityTests.LINK_RE
