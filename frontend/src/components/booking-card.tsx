@@ -17,6 +17,7 @@ import type { ContactInfo, DriverEta, RouteEstimate, Vehicle } from "@/lib/types
 import { useToasts } from "@/lib/use-toasts";
 
 import { AddressSearchField } from "./address-search-field";
+import { DaysOffNotice, isDayOff, useDaysOff } from "./days-off";
 import { PhoneVerifyStep } from "./phone-verify-step";
 import { PriceMeter } from "./price-meter";
 
@@ -94,6 +95,9 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [formHydrated, setFormHydrated] = useState(false);
+  const tDaysOff = useTranslations("DaysOff");
+  const daysOff = useDaysOff();
+  const dayOff = isDayOff(daysOff, date);
 
   const dropoffInputRef = useRef<HTMLInputElement>(null);
   const dateInputRef = useRef<HTMLInputElement>(null);
@@ -399,7 +403,7 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
   }
 
   async function handleSubmit(): Promise<boolean> {
-    if (!pickup || !dropoff || !date || !customerName) {
+    if (!pickup || !dropoff || !date || dayOff || !customerName) {
       setAttemptedSubmit(true);
       return false;
     }
@@ -538,6 +542,8 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
   );
 
   return (
+    <>
+    <DaysOffNotice periods={daysOff} />
     <div data-track-location="booking_form" className="rounded-[14px] border border-line bg-panel p-[22px] lg:p-7">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[400px_1fr] lg:gap-8">
         <div className="flex flex-col gap-3">
@@ -703,7 +709,7 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
                 onChange={(e) => setDateTime((prev) => ({ ...prev, date: e.target.value }))}
                 onBlur={() => markTouched("date")}
                 className={`rounded-lg border bg-panel-2 px-3 py-[11px] text-[14.5px] text-text outline-none focus:border-amber ${
-                  (touched.date || attemptedSubmit) && !date ? "border-red" : date ? "border-green" : "border-line"
+                  dayOff || ((touched.date || attemptedSubmit) && !date) ? "border-red" : date ? "border-green" : "border-line"
                 }`}
               />
             </div>
@@ -719,6 +725,8 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
               />
             </div>
           </div>
+
+          {dayOff && <p className="text-[13.5px] font-semibold text-red">{tDaysOff("dateError")}</p>}
 
           <div className="rounded-[10px] border border-line bg-panel-2 p-3">
             {previewVehicle ? (
@@ -995,5 +1003,6 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
       </div>
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
+    </>
   );
 }

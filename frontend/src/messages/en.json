@@ -1,4 +1,9 @@
 {
+  "DaysOff": {
+    "title": "Important! We are closed",
+    "body": "We are not working on these days and cannot take bookings for them. All other dates can be booked as usual.",
+    "dateError": "We are closed on this date. Please choose another day."
+  },
   "Metadata": {
     "title": "dowieziemycie.pl — your neighbor with a van, 24/7",
     "description": "Safe transfer Kraków–Rybna, Liszki, Czernichów, Kaszów, Alwernia and nearby villages, any time of day or night. Book online, track your driver live."

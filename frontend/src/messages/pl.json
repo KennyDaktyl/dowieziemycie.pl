@@ -1,4 +1,9 @@
 {
+  "DaysOff": {
+    "title": "Ważne! Nie pracujemy",
+    "body": "W tych dniach nie pracujemy i nie przyjmujemy rezerwacji. Inne terminy możesz rezerwować jak zwykle.",
+    "dateError": "W tym dniu nie pracujemy. Wybierz prosimy inną datę."
+  },
   "Metadata": {
     "title": "dowieziemycie.pl — Twój sąsiad z busem, 24/7",
     "description": "Bezpieczny transfer Kraków–Rybna, Liszki, Czernichów, Kaszów, Alwernia i okolice, o każdej porze dnia i nocy. Rezerwacja online, śledzenie kierowcy na żywo."
