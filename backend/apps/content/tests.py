@@ -1073,3 +1073,21 @@ class AirportGroupsSeedTests(TestCase):
         pairs.update({slug: rev for slug, (_, _, rev) in seed.EXISTING.items() if rev})
         for slug, reverse in pairs.items():
             self.assertEqual(pairs.get(reverse), slug, (slug, reverse))
+
+
+class Prices202612Tests(TestCase):
+    def test_eur_is_pln_at_4_30_rounded(self):
+        from decimal import ROUND_HALF_UP, Decimal
+
+        from apps.content.management.commands import update_prices_2026_12 as cmd
+
+        for slug, (pln, eur) in {**cmd.ROUTE_PRICES, **cmd.TOUR_PRICES}.items():
+            expected = (Decimal(pln) / cmd.EUR_RATE).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+            self.assertEqual(Decimal(eur), expected, slug)
+
+    def test_new_routes_seed_matches_price_list(self):
+        from apps.content.management.commands import update_prices_2026_12 as cmd
+        from apps.content.seed import airport_groups_2026_12 as seed
+
+        for route in seed.NEW_ROUTES:
+            self.assertEqual((int(route["price"]), int(route["price_eur"])), cmd.ROUTE_PRICES[route["slug"]], route["slug"])
