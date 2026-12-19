@@ -140,7 +140,7 @@
     "success": "Request received — awaiting confirmation.",
     "successPanelLink": "Check status",
     "error": "Couldn't book the ride. Please try again.",
-    "vatNote": "Price includes VAT (23%).",
+    "vatNote": "Price includes VAT (8%).",
     "nameLabel": "Name",
     "namePlaceholder": "Jane Smith",
     "emailLabel": "Email",
@@ -188,7 +188,7 @@
     "reserved": "Booked in advance",
     "onDemand": "On-demand",
     "beyond": "Beyond {km} km:",
-    "vatNote": "All prices include VAT (23%)."
+    "vatNote": "All prices include VAT (8%)."
   },
   "CustomQuote": {
     "label": "Custom quote",
@@ -218,7 +218,7 @@
     "perHour": "zł / hour",
     "perKmUnit": "zł",
     "footnote": "These are the reference rates we use to work out a quote — the final price always depends on your event's schedule (start/end time, number of stops, routes between venues). Get in touch and we'll put together an exact offer for your wedding.",
-    "vatNote": "All prices include VAT (23%)."
+    "vatNote": "All prices include VAT (8%)."
   },
   "HowItWorks": {
     "eyebrow": "Process",
@@ -304,7 +304,7 @@
     "exampleDistance": "{km} km",
     "bookCta": "Book this ride",
     "otherRoutes": "Other directions we cover",
-    "vatNote": "Price includes VAT (23%)."
+    "vatNote": "Price includes VAT (8%)."
   },
   "Fleet": {
     "eyebrow": "Fleet",
@@ -415,7 +415,7 @@
     "price": "Price",
     "trackDriver": "Track driver",
     "trackingTitle": "Your driver is on the way",
-    "vatIncluded": "incl. 23% VAT, net: {net} zł",
+    "vatIncluded": "incl. 8% VAT, net: {net} zł",
     "showArchive": "Show archived rides ({count})",
     "hideArchive": "Show current rides only",
     "emptyCurrent": "No current rides.",
@@ -449,7 +449,7 @@
     "paidConfirmed": "Deposit paid — the ride is confirmed.",
     "error": "Couldn't pay the deposit. Please try again.",
     "processing": "Verifying your payment… this can take up to 2 minutes for BLIK.",
-    "vatNote": "Gross amount, includes 23% VAT (net: {net} zł).",
+    "vatNote": "Gross amount, includes 8% VAT (net: {net} zł).",
     "securePayments": "Secure payments",
     "paymentMethods": "Powered by Stripe · card and BLIK",
     "payFull": "Pay in full {amount} zł",

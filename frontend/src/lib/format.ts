@@ -1,4 +1,6 @@
-const VAT_RATE = 0.23;
+// Bookings are passenger transport: reduced 8% VAT rate. (Goods transport,
+// 23%, is quoted through the inquiry form and never priced here.)
+const VAT_RATE = 0.08;
 
 /** All PLN prices in this app are gross (VAT-inclusive) — this derives the
  * net amount for display next to the final price a customer is about to

@@ -140,7 +140,7 @@
     "success": "Zgłoszenie przyjęte — czeka na potwierdzenie.",
     "successPanelLink": "Sprawdź status",
     "error": "Nie udało się zarezerwować kursu. Spróbuj ponownie.",
-    "vatNote": "Cena zawiera VAT (23%).",
+    "vatNote": "Cena zawiera VAT (8%).",
     "nameLabel": "Imię",
     "namePlaceholder": "Jan Kowalski",
     "emailLabel": "E-mail",
@@ -188,7 +188,7 @@
     "reserved": "Rezerwacja z wyprzedzeniem",
     "onDemand": "Zamówienie na już",
     "beyond": "Dalej niż {km} km:",
-    "vatNote": "Wszystkie ceny zawierają VAT (23%)."
+    "vatNote": "Wszystkie ceny zawierają VAT (8%)."
   },
   "CustomQuote": {
     "label": "Wycena indywidualna",
@@ -218,7 +218,7 @@
     "perHour": "zł / godz.",
     "perKmUnit": "zł",
     "footnote": "To są stawki referencyjne do wyliczenia wyceny — ostateczna cena zawsze zależy od planu imprezy (godziny rozpoczęcia i zakończenia, liczby przystanków, tras między punktami). Napisz lub zadzwoń, a przygotujemy dokładną ofertę na Wasze wesele.",
-    "vatNote": "Wszystkie ceny zawierają VAT (23%)."
+    "vatNote": "Wszystkie ceny zawierają VAT (8%)."
   },
   "HowItWorks": {
     "eyebrow": "Proces",
@@ -304,7 +304,7 @@
     "exampleDistance": "{km} km",
     "bookCta": "Zarezerwuj ten kurs",
     "otherRoutes": "Inne obsługiwane kierunki",
-    "vatNote": "Cena zawiera VAT (23%)."
+    "vatNote": "Cena zawiera VAT (8%)."
   },
   "Fleet": {
     "eyebrow": "Flota",
@@ -415,7 +415,7 @@
     "price": "Cena",
     "trackDriver": "Śledź kierowcę",
     "trackingTitle": "Twój kierowca w drodze",
-    "vatIncluded": "w tym VAT 23%, netto: {net} zł",
+    "vatIncluded": "w tym VAT 8%, netto: {net} zł",
     "showArchive": "Pokaż archiwalne kursy ({count})",
     "hideArchive": "Pokaż tylko aktualne kursy",
     "emptyCurrent": "Brak aktualnych kursów.",
@@ -449,7 +449,7 @@
     "paidConfirmed": "Zaliczka opłacona — kurs jest ważny.",
     "error": "Nie udało się zapłacić zaliczki. Spróbuj ponownie.",
     "processing": "Weryfikujemy płatność… może to potrwać do 2 minut przy BLIK-u.",
-    "vatNote": "Kwota brutto, zawiera VAT 23% (netto: {net} zł).",
+    "vatNote": "Kwota brutto, zawiera VAT 8% (netto: {net} zł).",
     "securePayments": "Bezpieczne płatności",
     "paymentMethods": "Obsługiwane przez Stripe · karta i BLIK",
     "payFull": "Zapłać całość {amount} zł",
