@@ -51,48 +51,48 @@ def origin_fields(slug):
 
 
 # --- new routes ---------------------------------------------------------------
-# price / price_eur: as in the brief (the owner confirms them before going
-# live; the texts carry {price}, so a price changed in Admin needs no text
-# edit). A return route copies the duration, the driver block and the photos
+# price / price_eur: the December 2026 price list, the same as in
+# update_prices_2026_12 (the texts carry {price}, so a price changed in
+# Admin needs no text edit). A return route copies the duration, the driver block and the photos
 # of its outbound route; the new Pyrzowice pairs get the photos of the Balice
 # route to the same city and a driver block of 3x the drive (owner's rule of
 # 2026-12-17).
 
 NEW_ROUTES = [
-    {"slug": "zakopane-balice", "price": "599", "price_eur": "139", "copy_from": "balice-zakopane",
+    {"slug": "zakopane-balice", "price": "699", "price_eur": "163", "copy_from": "balice-zakopane",
      "pickup": "zakopane", "dropoff": KRK, "origin": "z-zakopanego", "direction": TO, "reverse": "balice-zakopane"},
-    {"slug": "katowice-balice", "price": "529", "price_eur": "122", "copy_from": "balice-katowice",
+    {"slug": "katowice-balice", "price": "529", "price_eur": "123", "copy_from": "balice-katowice",
      "pickup": "katowice", "dropoff": KRK, "origin": "z-katowic", "direction": TO, "reverse": "balice-katowice"},
-    {"slug": "warszawa-balice", "price": "1199", "price_eur": "285", "copy_from": "balice-warszawa",
+    {"slug": "warszawa-balice", "price": "1499", "price_eur": "349", "copy_from": "balice-warszawa",
      "pickup": "warszawa", "dropoff": KRK, "origin": "z-warszawy", "direction": TO, "reverse": "balice-warszawa"},
-    {"slug": "wroclaw-balice", "price": "1099", "price_eur": "259", "copy_from": "balice-wroclaw",
+    {"slug": "wroclaw-balice", "price": "1249", "price_eur": "290", "copy_from": "balice-wroclaw",
      "pickup": "wroclaw", "dropoff": KRK, "origin": "z-wroclawia", "direction": TO, "reverse": "balice-wroclaw"},
-    {"slug": "rzeszow-balice", "price": "999", "price_eur": "239", "copy_from": "balice-rzeszow",
+    {"slug": "rzeszow-balice", "price": "999", "price_eur": "232", "copy_from": "balice-rzeszow",
      "pickup": "rzeszow", "dropoff": KRK, "origin": "z-rzeszowa", "direction": TO, "reverse": "balice-rzeszow"},
-    {"slug": "krakow-pyrzowice", "price": "539", "price_eur": "125", "copy_from": "katowice-krakow",
+    {"slug": "krakow-pyrzowice", "price": "629", "price_eur": "146", "copy_from": "katowice-krakow",
      "pickup": "krakow", "dropoff": KTW, "origin": "z-krakowa", "direction": TO, "reverse": "katowice-krakow"},
-    {"slug": "pyrzowice-zakopane", "price": "1049", "price_eur": "249", "photos_from": "balice-zakopane",
+    {"slug": "pyrzowice-zakopane", "price": "1149", "price_eur": "267", "photos_from": "balice-zakopane",
      "duration": "ok. 2 h 45 min – 3 h", "duration_minutes": 540,
      "pickup": KTW, "dropoff": "zakopane", "origin": "z-katowic", "direction": FROM, "reverse": "zakopane-pyrzowice"},
-    {"slug": "zakopane-pyrzowice", "price": "1049", "price_eur": "249", "photos_from": "balice-zakopane",
+    {"slug": "zakopane-pyrzowice", "price": "1149", "price_eur": "267", "photos_from": "balice-zakopane",
      "duration": "ok. 2 h 45 min – 3 h", "duration_minutes": 540,
      "pickup": "zakopane", "dropoff": KTW, "origin": "z-zakopanego", "direction": TO, "reverse": "pyrzowice-zakopane"},
-    {"slug": "pyrzowice-warszawa", "price": "1149", "price_eur": "274", "photos_from": "balice-warszawa",
+    {"slug": "pyrzowice-warszawa", "price": "1599", "price_eur": "372", "photos_from": "balice-warszawa",
      "duration": "~3 h", "duration_minutes": 540,
      "pickup": KTW, "dropoff": "warszawa", "origin": "z-katowic", "direction": FROM, "reverse": "warszawa-pyrzowice"},
-    {"slug": "warszawa-pyrzowice", "price": "1149", "price_eur": "274", "photos_from": "balice-warszawa",
+    {"slug": "warszawa-pyrzowice", "price": "1599", "price_eur": "372", "photos_from": "balice-warszawa",
      "duration": "~3 h", "duration_minutes": 540,
      "pickup": "warszawa", "dropoff": KTW, "origin": "z-warszawy", "direction": TO, "reverse": "pyrzowice-warszawa"},
-    {"slug": "pyrzowice-wroclaw", "price": "999", "price_eur": "239", "photos_from": "balice-wroclaw",
+    {"slug": "pyrzowice-wroclaw", "price": "1249", "price_eur": "290", "photos_from": "balice-wroclaw",
      "duration": "~2 h 15 min", "duration_minutes": 405,
      "pickup": KTW, "dropoff": "wroclaw", "origin": "z-katowic", "direction": FROM, "reverse": "wroclaw-pyrzowice"},
-    {"slug": "wroclaw-pyrzowice", "price": "999", "price_eur": "239", "photos_from": "balice-wroclaw",
+    {"slug": "wroclaw-pyrzowice", "price": "1249", "price_eur": "290", "photos_from": "balice-wroclaw",
      "duration": "~2 h 15 min", "duration_minutes": 405,
      "pickup": "wroclaw", "dropoff": KTW, "origin": "z-wroclawia", "direction": TO, "reverse": "pyrzowice-wroclaw"},
-    {"slug": "pyrzowice-rzeszow", "price": "1149", "price_eur": "274", "photos_from": "balice-rzeszow",
+    {"slug": "pyrzowice-rzeszow", "price": "1299", "price_eur": "302", "photos_from": "balice-rzeszow",
      "duration": "ok. 2 h 45 min – 3 h", "duration_minutes": 540,
      "pickup": KTW, "dropoff": "rzeszow", "origin": "z-katowic", "direction": FROM, "reverse": "rzeszow-pyrzowice"},
-    {"slug": "rzeszow-pyrzowice", "price": "1149", "price_eur": "274", "photos_from": "balice-rzeszow",
+    {"slug": "rzeszow-pyrzowice", "price": "1299", "price_eur": "302", "photos_from": "balice-rzeszow",
      "duration": "ok. 2 h 45 min – 3 h", "duration_minutes": 540,
      "pickup": "rzeszow", "dropoff": KTW, "origin": "z-rzeszowa", "direction": TO, "reverse": "pyrzowice-rzeszow"},
 ]
