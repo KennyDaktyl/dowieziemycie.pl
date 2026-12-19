@@ -1157,6 +1157,40 @@ class CustomerNotificationLanguageTests(TestCase):
         res = client.post("/api/bookings/catalog/", {**body, "language": "xx"}, format="json", HTTP_X_SITE="transfer247")
         self.assertEqual(res.status_code, 400)  # not a language we offer
 
+    def test_price_change_applies_to_new_bookings_only(self):
+        """A new price list (manage.py update_prices_2026_12) must not touch
+        what an existing booking costs; the next booking pays the new price."""
+        from rest_framework.test import APIClient
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        from apps.fleet.models import Vehicle
+        from apps.content.models import FixedRoute, FixedRouteVehiclePrice
+
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(self.customer).access_token}")
+        vehicle = Vehicle.objects.create(name="Multivan", plate="XX2", seats=6)
+        route = FixedRoute.objects.create(site="transfer247", slug="price-route", name_pl="R", name_en="R")
+        row = FixedRouteVehiclePrice.objects.create(route=route, vehicle=vehicle, price="599.00", price_eur="139.00")
+        body = {
+            "fixed_route_slug": "price-route", "vehicle_id": vehicle.id, "passenger_count": 1,
+            "scheduled_at": (timezone.now() + timedelta(days=3)).isoformat(),
+            "pickup_details": "A", "dropoff_details": "B", "language": "en",
+        }
+        res = client.post("/api/bookings/catalog/", body, format="json", HTTP_X_SITE="transfer247")
+        self.assertEqual(res.status_code, 201, res.data)
+        old_id = res.data["id"]
+
+        row.price, row.price_eur = 699, 163
+        row.save()
+
+        old = self.Booking.objects.get(id=old_id)
+        self.assertEqual((old.price, old.price_eur), (599, 139))
+        body["scheduled_at"] = (timezone.now() + timedelta(days=6)).isoformat()
+        res = client.post("/api/bookings/catalog/", body, format="json", HTTP_X_SITE="transfer247")
+        self.assertEqual(res.status_code, 201, res.data)
+        new = self.Booking.objects.get(id=res.data["id"])
+        self.assertEqual((new.price, new.price_eur), (699, 163))
+
 
 @override_settings(STRIPE_SECRET_KEY="sk_test_dummy", STRIPE_PUBLISHABLE_KEY="pk_test_dummy")
 class PaymentLinkTests(TestCase):
