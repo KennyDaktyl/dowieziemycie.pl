@@ -60,6 +60,8 @@ def _registry():
         ("content", "LocalRoute"): (("routes",), _shared),
         ("content", "ExampleFare"): (("example-fares",), _shared),
         ("content", "FixedRoute"): (("fixed-routes",), _own_site),
+        # Group pages list their routes, and route pages show their group.
+        ("content", "RouteOrigin"): (("route-origins", "fixed-routes"), _own_site),
         ("content", "FixedRouteVehiclePrice"): (("fixed-routes",), _parent_site("route")),
         ("content", "FixedRoutePhoto"): (("fixed-routes",), _parent_site("route")),
         ("content", "BlogPost"): (("blog",), _own_site),

@@ -331,6 +331,72 @@ class ExampleFare(models.Model):
         return f"{self.from_label_pl} → {self.to_label_pl}"
 
 
+class RouteOrigin(models.Model):
+    """A group of transfer247's fixed routes by the city the customer starts
+    from ("Z Krakowa", "Z Katowic"...). Kraków-Balice airport counts as
+    Kraków, Katowice-Pyrzowice as Katowice. Each group gets its own page at
+    /transfery-lotniskowe/<slug> once it has at least two routes and its own
+    copy in that language — a page for a single route would only compete
+    with that route's page."""
+
+    SLUG_PREFIX = "z-"
+
+    site = models.CharField(max_length=20, choices=SITE_CHOICES, default="transfer247")
+    slug = models.SlugField(
+        max_length=80, unique=True,
+        help_text="Adres strony kategorii, zawsze z przedrostkiem „z-” (np. z-krakowa) — trasy nie mogą go mieć.",
+    )
+    order = models.PositiveSmallIntegerField(default=0)
+    name_pl = models.CharField(max_length=80, help_text="Krótka etykieta, np. „Z Krakowa”.")
+    name_en = models.CharField(max_length=80, blank=True)
+    name_de = models.CharField(max_length=80, blank=True)
+    from_heading_pl = models.CharField(
+        max_length=120, blank=True,
+        help_text="Nagłówek listy kursów z lotniska, np. „Z lotniska Kraków-Balice”.",
+    )
+    from_heading_en = models.CharField(max_length=120, blank=True)
+    from_heading_de = models.CharField(max_length=120, blank=True)
+    to_heading_pl = models.CharField(
+        max_length=120, blank=True,
+        help_text="Nagłówek listy kursów na lotnisko, np. „Z Krakowa na lotnisko”.",
+    )
+    to_heading_en = models.CharField(max_length=120, blank=True)
+    to_heading_de = models.CharField(max_length=120, blank=True)
+    h1_pl = models.CharField(
+        max_length=200, blank=True,
+        help_text="H1 strony kategorii. Puste H1 albo treść = brak strony w tym języku.",
+    )
+    h1_en = models.CharField(max_length=200, blank=True)
+    h1_de = models.CharField(max_length=200, blank=True)
+    lead_pl = models.CharField(max_length=320, blank=True)
+    lead_en = models.CharField(max_length=320, blank=True)
+    lead_de = models.CharField(max_length=320, blank=True)
+    body_pl = models.TextField(blank=True, help_text="Treść strony (Markdown) — wstęp i FAQ.")
+    body_en = models.TextField(blank=True)
+    body_de = models.TextField(blank=True)
+    seo_title_pl = models.CharField(max_length=160, blank=True)
+    seo_title_en = models.CharField(max_length=160, blank=True)
+    seo_title_de = models.CharField(max_length=160, blank=True)
+    seo_description_pl = models.CharField(max_length=320, blank=True)
+    seo_description_en = models.CharField(max_length=320, blank=True)
+    seo_description_de = models.CharField(max_length=320, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, editable=False)
+
+    class Meta:
+        ordering = ["order", "name_pl"]
+        verbose_name = "Kategoria tras (z miasta)"
+        verbose_name_plural = "Kategorie tras (z miasta)"
+
+    def __str__(self):
+        return self.name_pl
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.slug and not self.slug.startswith(self.SLUG_PREFIX):
+            raise ValidationError({"slug": f"Adres kategorii musi zaczynać się od „{self.SLUG_PREFIX}”."})
+
+
 class FixedRoute(models.Model):
     """A point-to-point transfer at a fixed price (transfer247.pl) — Balice
     ↔Kraków, Katowice(Pyrzowice)↔Kraków, Balice↔Zakopane, etc. Unlike
@@ -341,6 +407,10 @@ class FixedRoute(models.Model):
     class Category(models.TextChoices):
         LOTNISKO = "LOTNISKO", "Transfer lotniskowy"
         TRANSFER = "TRANSFER", "Transfer"
+
+    class Direction(models.TextChoices):
+        FROM_AIRPORT = "FROM_AIRPORT", "Z lotniska"
+        TO_AIRPORT = "TO_AIRPORT", "Na lotnisko"
 
     site = models.CharField(max_length=20, choices=SITE_CHOICES, default="transfer247")
     category = models.CharField(
@@ -399,6 +469,20 @@ class FixedRoute(models.Model):
     seo_description_pl = models.CharField(max_length=320, blank=True)
     seo_description_en = models.CharField(max_length=320, blank=True)
     seo_description_de = models.CharField(max_length=320, blank=True)
+    origin = models.ForeignKey(
+        RouteOrigin, null=True, blank=True, on_delete=models.SET_NULL, related_name="routes",
+        verbose_name="Kategoria (z miasta)",
+        help_text="Miasto, z którego klient startuje. Lotnisko Balice = Kraków, Pyrzowice = Katowice.",
+    )
+    direction = models.CharField(
+        "Kierunek", max_length=20, choices=Direction.choices, blank=True,
+        help_text="Z lotniska czy na lotnisko — decyduje, w której liście kategorii trasa się pojawia.",
+    )
+    reverse_route = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+        verbose_name="Trasa powrotna",
+        help_text="Kurs w drugą stronę — pokazywany w ramce „Trasa powrotna”. Ustaw też w tamtej trasie.",
+    )
     is_published = models.BooleanField(default=True)
     # Last edit — the frontend's sitemap <lastmod> and BlogPosting.dateModified.
     # Null for rows not saved since the field was added (no made-up date).
@@ -422,6 +506,18 @@ class FixedRoute(models.Model):
             lng = getattr(self, f"default_{point}_lng")
             if (lat is None) != (lng is None):
                 errors[f"default_{point}_lat"] = "Ustaw obie współrzędne (szerokość i długość) albo żadnej."
+        if self.slug and self.slug.startswith(RouteOrigin.SLUG_PREFIX):
+            errors["slug"] = (
+                f"Adres trasy nie może zaczynać się od „{RouteOrigin.SLUG_PREFIX}” — "
+                "tak zaczynają się adresy kategorii (np. z-krakowa)."
+            )
+        if self.reverse_route_id:
+            if self.pk and self.reverse_route_id == self.pk:
+                errors["reverse_route"] = "Trasa nie może być swoją własną trasą powrotną."
+            elif self.reverse_route.site != self.site:
+                errors["reverse_route"] = "Trasa powrotna musi być z tej samej strony."
+        if self.origin_id and self.origin.site != self.site:
+            errors["origin"] = "Kategoria musi być z tej samej strony."
         if errors:
             raise ValidationError(errors)
 

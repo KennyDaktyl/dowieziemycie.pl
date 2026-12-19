@@ -17,6 +17,7 @@ from .models import (
     FixedRouteVehiclePrice,
     HomeContent,
     LocalRoute,
+    RouteOrigin,
     SiteShowcasePhoto,
     Tour,
     TourPhoto,
@@ -211,6 +212,16 @@ class FixedRouteVehiclePriceSerializer(serializers.ModelSerializer):
         ]
 
 
+class RouteOriginSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RouteOrigin
+        fields = [
+            "slug", "order",
+            "name_pl", "name_en", "name_de", "from_heading_pl", "from_heading_en", "from_heading_de", "to_heading_pl", "to_heading_en", "to_heading_de", "h1_pl", "h1_en", "h1_de", "lead_pl", "lead_en", "lead_de", "body_pl", "body_en", "body_de", "seo_title_pl", "seo_title_en", "seo_title_de", "seo_description_pl", "seo_description_en", "seo_description_de",
+            "updated_at",
+        ]
+
+
 class FixedRouteSerializer(serializers.ModelSerializer):
     photos = FixedRoutePhotoSerializer(many=True, read_only=True)
     vehicle_prices = FixedRouteVehiclePriceSerializer(many=True, read_only=True)
@@ -220,6 +231,10 @@ class FixedRouteSerializer(serializers.ModelSerializer):
     # pre-fills (the customer can still change either).
     default_pickup = serializers.ReadOnlyField()
     default_dropoff = serializers.ReadOnlyField()
+    # The group's slug (e.g. "z-krakowa") and the opposite direction's slug,
+    # or null.
+    origin = serializers.SlugRelatedField(slug_field="slug", read_only=True)
+    reverse_slug = serializers.SlugRelatedField(source="reverse_route", slug_field="slug", read_only=True)
 
     class Meta:
         model = FixedRoute
@@ -231,6 +246,7 @@ class FixedRouteSerializer(serializers.ModelSerializer):
             "seo_title_pl", "seo_title_en", "seo_title_de",
             "seo_description_pl", "seo_description_en", "seo_description_de",
             "photos", "order", "default_pickup", "default_dropoff", "updated_at",
+            "origin", "direction", "reverse_slug",
         ]
 
     def get_price_from(self, obj):

@@ -16,6 +16,7 @@ from .models import (
     FixedRoute,
     FixedRoutePhoto,
     FixedRouteVehiclePrice,
+    RouteOrigin,
     Tour,
     TourVehiclePrice,
 )
@@ -981,3 +982,63 @@ class ApplyZakopaneContentTests(TestCase):
 
     TEXT_FIELDS = InternalCmsLinkIntegrityTests.TEXT_FIELDS
     LINK_RE = InternalCmsLinkIntegrityTests.LINK_RE
+
+
+class RouteOriginTests(APITestCase):
+    def setUp(self):
+        self.krakow = RouteOrigin.objects.create(slug="z-testowa", name_pl="Z Krakowa", order=1, h1_pl="H1")
+        RouteOrigin.objects.create(slug="z-innej", site="dowieziemycie", name_pl="Inna", order=0)
+        self.there = FixedRoute.objects.create(
+            slug="t-there", name_pl="Balice – Kraków", name_en="x",
+            origin=self.krakow, direction=FixedRoute.Direction.FROM_AIRPORT,
+        )
+        self.back = FixedRoute.objects.create(
+            slug="t-back", name_pl="Kraków – Balice", name_en="x",
+            origin=self.krakow, direction=FixedRoute.Direction.TO_AIRPORT, reverse_route=self.there,
+        )
+
+    def test_list_is_site_scoped_and_ordered(self):
+        res = self.client.get("/api/route-origins/", HTTP_X_SITE="transfer247")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual([o["slug"] for o in res.json()], ["z-testowa"])
+        self.assertEqual(res.json()[0]["h1_pl"], "H1")
+
+    def test_detail(self):
+        res = self.client.get("/api/route-origins/z-testowa/", HTTP_X_SITE="transfer247")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["name_pl"], "Z Krakowa")
+        self.assertEqual(self.client.get("/api/route-origins/z-innej/", HTTP_X_SITE="transfer247").status_code, 404)
+
+    def test_route_exposes_origin_direction_and_reverse(self):
+        data = self.client.get("/api/fixed-routes/t-back/", HTTP_X_SITE="transfer247").json()
+        self.assertEqual(data["origin"], "z-testowa")
+        self.assertEqual(data["direction"], "TO_AIRPORT")
+        self.assertEqual(data["reverse_slug"], "t-there")
+        data = self.client.get("/api/fixed-routes/t-there/", HTTP_X_SITE="transfer247").json()
+        self.assertIsNone(data["reverse_slug"])
+
+    def test_route_slug_cannot_look_like_a_group(self):
+        from django.core.exceptions import ValidationError
+
+        route = FixedRoute(slug="z-krakowa-test", name_pl="x", name_en="x")
+        with self.assertRaises(ValidationError) as caught:
+            route.full_clean()
+        self.assertIn("slug", caught.exception.message_dict)
+
+    def test_group_slug_needs_the_prefix(self):
+        from django.core.exceptions import ValidationError
+
+        with self.assertRaises(ValidationError):
+            RouteOrigin(slug="krakow", name_pl="x").full_clean()
+
+    def test_route_is_not_its_own_reverse(self):
+        from django.core.exceptions import ValidationError
+
+        self.there.reverse_route = self.there
+        with self.assertRaises(ValidationError):
+            self.there.full_clean()
+
+    def test_deleting_a_group_keeps_its_routes(self):
+        self.krakow.delete()
+        self.there.refresh_from_db()
+        self.assertIsNone(self.there.origin)

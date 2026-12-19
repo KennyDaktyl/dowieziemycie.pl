@@ -14,6 +14,7 @@ from .models import (
     FixedRoute,
     HomeContent,
     LocalRoute,
+    RouteOrigin,
     SiteShowcasePhoto,
     Tour,
 )
@@ -28,6 +29,7 @@ from .serializers import (
     FixedRouteSerializer,
     HomeContentSerializer,
     LocalRouteSerializer,
+    RouteOriginSerializer,
     SiteShowcasePhotoSerializer,
     TourSerializer,
 )
@@ -151,7 +153,7 @@ class ExampleFareListView(generics.ListAPIView):
         return rows
 
 
-ROUTE_PREFETCH = ("photos", "vehicle_prices__vehicle__photos")
+ROUTE_PREFETCH = ("photos", "vehicle_prices__vehicle__photos", "origin", "reverse_route")
 
 
 class FixedRouteListView(generics.ListAPIView):
@@ -175,6 +177,27 @@ class FixedRouteDetailView(generics.RetrieveAPIView):
         return FixedRoute.objects.filter(is_published=True, site=self.request.site_code).prefetch_related(
             *ROUTE_PREFETCH
         )
+
+
+class RouteOriginListView(generics.ListAPIView):
+    """GET /api/route-origins/ — transfer247's route groups by starting
+    city, site-filtered, in their display order."""
+
+    permission_classes = [AllowAny]
+    serializer_class = RouteOriginSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return RouteOrigin.objects.filter(site=self.request.site_code)
+
+
+class RouteOriginDetailView(generics.RetrieveAPIView):
+    permission_classes = [AllowAny]
+    serializer_class = RouteOriginSerializer
+    lookup_field = "slug"
+
+    def get_queryset(self):
+        return RouteOrigin.objects.filter(site=self.request.site_code)
 
 
 class BlogPostListView(generics.ListAPIView):

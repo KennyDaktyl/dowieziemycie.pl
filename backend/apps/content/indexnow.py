@@ -49,6 +49,14 @@ def _fixed_route(obj):
     return obj, obj.site, f"/{section}/{obj.slug}", ("h1", "body")
 
 
+def _route_origin(obj):
+    # The frontend publishes a group page only once it has two routes
+    # (hasGroupPage in its lib/route-groups.ts).
+    if obj.pk is None or obj.routes.filter(is_published=True).count() < 2:
+        return None
+    return obj, obj.site, f"/transfery-lotniskowe/{obj.slug}", ("h1", "body")
+
+
 def _tour(obj):
     return obj, obj.site, f"/wycieczki/{obj.slug}", ("title", "body")
 
@@ -84,6 +92,7 @@ def _registry():
         ("content", "FixedRoute"): _fixed_route,
         ("content", "FixedRouteVehiclePrice"): _via("route", _fixed_route),
         ("content", "FixedRoutePhoto"): _via("route", _fixed_route),
+        ("content", "RouteOrigin"): _route_origin,
         ("content", "Tour"): _tour,
         ("content", "TourVehiclePrice"): _via("tour", _tour),
         ("content", "TourPhoto"): _via("tour", _tour),

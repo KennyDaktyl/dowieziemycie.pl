@@ -16,6 +16,7 @@ from .models import (
     GoodsTransportPricing,
     HomeContent,
     LocalRoute,
+    RouteOrigin,
     ServicePage,
     ServicePagePhoto,
     ServicePricingOption,
@@ -389,9 +390,10 @@ ROUTE_PINS_MAP_HTML = r"""
 
 @admin.register(FixedRoute)
 class FixedRouteAdmin(MarkdownTranslationCheckMixin, admin.ModelAdmin):
-    list_display = ("name_pl", "category", "duration", "is_published", "order")
+    list_display = ("name_pl", "category", "origin", "direction", "duration", "is_published", "order")
     list_editable = ("is_published", "order")
-    list_filter = ("category", "is_published")
+    list_filter = ("category", "origin", "direction", "is_published")
+    autocomplete_fields = ("reverse_route",)
     prepopulated_fields = {"slug": ("name_pl",)}
     search_fields = ("name_pl", "name_en", "slug")
     inlines = [FixedRouteVehiclePriceInline, FixedRoutePhotoInline]
@@ -407,6 +409,7 @@ class FixedRouteAdmin(MarkdownTranslationCheckMixin, admin.ModelAdmin):
         (None, {"fields": (
             "site", "category", "slug", "duration", "duration_minutes", "is_published", "order",
         )}),
+        ("Kategoria i trasa powrotna", {"fields": ("origin", "direction", "reverse_route")}),
         ("Domyślny start i cel kursu (opcjonalnie) — wskaż pinezką na mapie", {"fields": (
             "route_pins_map",
             "default_pickup_label", "default_pickup_lat", "default_pickup_lng",
@@ -416,6 +419,55 @@ class FixedRouteAdmin(MarkdownTranslationCheckMixin, admin.ModelAdmin):
         ("English", {"fields": ("name_en", "h1_en", "body_en", "seo_title_en", "seo_description_en")}),
         ("Deutsch", {"fields": ("name_de", "h1_de", "body_de", "seo_title_de", "seo_description_de")}),
     )
+
+
+class RouteOriginRouteInline(admin.TabularInline):
+    """The group's routes, read-only: a route joins a group from its own
+    form (field "Kategoria"), where its direction is set too."""
+
+    model = FixedRoute
+    fk_name = "origin"
+    extra = 0
+    can_delete = False
+    show_change_link = True
+    fields = ("name_pl", "category", "direction", "is_published")
+    readonly_fields = fields
+    verbose_name = "Trasa w tej kategorii"
+    verbose_name_plural = "Trasy w tej kategorii (zmieniasz je w formularzu trasy)"
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(RouteOrigin)
+class RouteOriginAdmin(MarkdownTranslationCheckMixin, admin.ModelAdmin):
+    list_display = ("name_pl", "slug", "route_count", "order")
+    list_editable = ("order",)
+    search_fields = ("name_pl", "name_en", "slug")
+    inlines = [RouteOriginRouteInline]
+    fieldsets = (
+        (None, {
+            "fields": ("site", "slug", "order"),
+            "description": "Strona kategorii (/transfery-lotniskowe/&lt;adres&gt;) pojawia się sama, gdy kategoria "
+                           "ma co najmniej 2 trasy oraz wypełnione H1 i treść w danym języku.",
+        }),
+        ("Polski", {"fields": (
+            "name_pl", "from_heading_pl", "to_heading_pl", "h1_pl", "lead_pl", "body_pl",
+            "seo_title_pl", "seo_description_pl",
+        )}),
+        ("English", {"fields": (
+            "name_en", "from_heading_en", "to_heading_en", "h1_en", "lead_en", "body_en",
+            "seo_title_en", "seo_description_en",
+        )}),
+        ("Deutsch", {"fields": (
+            "name_de", "from_heading_de", "to_heading_de", "h1_de", "lead_de", "body_de",
+            "seo_title_de", "seo_description_de",
+        )}),
+    )
+
+    @admin.display(description="Tras")
+    def route_count(self, obj):
+        return obj.routes.count()
 
 
 class BlogPostPhotoInline(admin.TabularInline):
