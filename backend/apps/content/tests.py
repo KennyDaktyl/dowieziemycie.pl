@@ -1042,3 +1042,34 @@ class RouteOriginTests(APITestCase):
         self.krakow.delete()
         self.there.refresh_from_db()
         self.assertIsNone(self.there.origin)
+
+
+class AirportGroupsSeedTests(TestCase):
+    """The texts manage.py add_reverse_airport_routes writes."""
+
+    def test_every_new_route_and_group_has_full_copy_with_faq(self):
+        from apps.content.seed import airport_groups_2026_12 as seed
+
+        headings = {"pl": "## Najczęściej zadawane pytania", "en": "## FAQ", "de": "## Häufig gestellte Fragen"}
+        self.assertEqual(len(seed.NEW_ROUTES), 14)
+        for data in seed.NEW_ROUTES:
+            fields = seed.route_texts(data["slug"])
+            for lang in seed.LANGS:
+                for field in ("name", "h1", "seo_title", "seo_description", "body"):
+                    self.assertTrue(fields[f"{field}_{lang}"].strip(), (data["slug"], field, lang))
+                self.assertIn(headings[lang], fields[f"body_{lang}"])
+                self.assertIn("{price}", fields[f"body_{lang}"])
+                self.assertNotIn("taxi", fields[f"h1_{lang}"].lower())
+        for slug in seed.ORIGIN_ORDER:
+            fields = seed.origin_fields(slug)
+            self.assertTrue(slug.startswith("z-"))
+            for lang in seed.LANGS:
+                self.assertIn(headings[lang], fields[f"body_{lang}"])
+
+    def test_return_routes_point_at_each_other(self):
+        from apps.content.seed import airport_groups_2026_12 as seed
+
+        pairs = {d["slug"]: d["reverse"] for d in seed.NEW_ROUTES}
+        pairs.update({slug: rev for slug, (_, _, rev) in seed.EXISTING.items() if rev})
+        for slug, reverse in pairs.items():
+            self.assertEqual(pairs.get(reverse), slug, (slug, reverse))
