@@ -729,13 +729,13 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
               <label className="font-label text-[11.5px] font-semibold tracking-[0.08em] text-muted uppercase">
                 {t("time")}
               </label>
-              <WarsawTimeHint />
               <input
                 type="time"
                 value={time}
                 onChange={(e) => setDateTime((prev) => ({ ...prev, time: e.target.value }))}
                 className="rounded-lg border border-line bg-panel-2 px-3 py-[11px] text-[14.5px] text-text outline-none focus:border-amber"
               />
+              <WarsawTimeHint />
             </div>
           </div>
 
