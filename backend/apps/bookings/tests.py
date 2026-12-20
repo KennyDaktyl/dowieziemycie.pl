@@ -1923,3 +1923,56 @@ class DaysOffTests(TestCase):
             url, {"is_active": "on", "date_from": f"{self.year}-02-01", "date_to": f"{self.year}-02-05"}, follow=True)
         self.assertContains(res, f"nr {Booking.objects.get().pk} ")
         self.assertEqual(DaysOff.objects.count(), 2)
+
+
+class WarsawWallClockTests(TestCase):
+    """The booking forms send scheduled_at as Polish wall-clock time without
+    an offset ("2026-12-20T10:00:00") — the service runs in Poland, so 10:00
+    means 10:00 in Kraków whatever zone the customer's browser is in. The
+    backend (TIME_ZONE="Europe/Warsaw", USE_TZ=True) must read it that way."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.customer = Customer.objects.create(phone="+48500222333")
+        token = str(RefreshToken.for_user(self.customer).access_token)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    def test_naive_string_is_read_as_warsaw_time(self):
+        from datetime import datetime, timezone as dt_timezone
+
+        from rest_framework import serializers
+
+        value = serializers.DateTimeField().to_internal_value("2026-12-20T10:00:00")
+        self.assertEqual(value, datetime(2026, 12, 20, 9, 0, tzinfo=dt_timezone.utc))
+        self.assertEqual(timezone.localtime(value).hour, 10)
+
+    def test_posted_naive_time_is_stored_as_warsaw_time(self):
+        from datetime import datetime, time
+        from zoneinfo import ZoneInfo
+
+        from .models import Booking
+
+        day = timezone.localdate() + timedelta(days=3)
+        res = self.client.post(
+            "/api/bookings/",
+            {**VALID_BOOKING, "scheduled_at": f"{day.isoformat()}T10:00:00"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, 201, res.data)
+        booking = Booking.objects.get(id=res.data["id"])
+        self.assertEqual(booking.scheduled_at, datetime.combine(day, time(10, 0), tzinfo=ZoneInfo("Europe/Warsaw")))
+        self.assertEqual(timezone.localtime(booking.scheduled_at).strftime("%H:%M"), "10:00")
+
+    def test_customer_messages_say_the_time_is_polish_time(self):
+        from .models import Booking
+        from .notifications import notify_customer_of_confirmation
+
+        for language, suffix in (("pl", "(czas polski)"), ("en", "(Polish time)"), ("de", "(polnische Zeit)")):
+            booking = Booking.objects.create(
+                customer=self.customer, site="transfer247", language=language,
+                pickup_address="A", dropoff_address="B",
+                scheduled_at=timezone.now() + timedelta(hours=5), price=180, deposit_amount=60,
+            )
+            with patch("apps.bookings.notifications._send_sms") as mock_sms:
+                notify_customer_of_confirmation(booking)
+            self.assertIn(suffix, mock_sms.call_args.args[1])

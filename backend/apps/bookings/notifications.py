@@ -37,6 +37,13 @@ def _when(moment) -> str:
     return f"{timezone.localtime(moment):%d.%m %H:%M}"
 
 
+def _customer_when(moment, language: str) -> str:
+    """_when() plus "(czas polski)" / "(Polish time)" / "(polnische Zeit)" —
+    for messages to customers, many of whom (transfer247) live in another
+    time zone. Dispatcher/driver messages keep the plain _when()."""
+    return f"{_when(moment)} ({text(language, 'polish_time')})"
+
+
 def short_address(address: str, max_len: int = 50) -> str:
     """Compress a full (often reverse-geocoded) address into a short,
     SMS-friendly form: postal code + street/house number + city. The full
@@ -213,7 +220,7 @@ def notify_customer_of_confirmation(booking) -> None:
     link = payment_link_url(booking)
     values = {
         "site": _brand_name(booking),
-        "when": _when(booking.scheduled_at),
+        "when": _customer_when(booking.scheduled_at, lang),
         "price": _money(booking, total_in_currency(booking, booking.payment_currency), lang),
         "deposit": _money(booking, deposit_in_currency(booking, booking.payment_currency), lang),
         "minutes": BookingSettings.for_site(booking.site).payment_window_minutes,
@@ -255,14 +262,14 @@ def send_payment_link_sms(booking) -> str:
     lang = _lang(booking)
     values = {
         "site": _brand_name(booking),
-        "when": _when(booking.scheduled_at),
+        "when": _customer_when(booking.scheduled_at, lang),
         "link": payment_link_url(booking),
     }
     if kind == Payment.Kind.DEPOSIT:
         deadline = booking.payment_deadline
         message = text(
             lang, "deposit_link_sms", deposit=_money(booking, amount, lang),
-            deadline=_when(deadline) if deadline else "", **values,
+            deadline=_customer_when(deadline, lang) if deadline else "", **values,
         )
     else:
         message = text(lang, "remainder_link_sms", amount=_money(booking, amount, lang), **values)
@@ -318,7 +325,7 @@ def notify_customer_of_payment_received(booking, payment) -> None:
         booking.customer.phone,
         text(
             lang, key, site=_brand_name(booking), amount=amount,
-            when=_when(booking.scheduled_at),
+            when=_customer_when(booking.scheduled_at, lang),
         ),
         booking.site,
     )
@@ -390,8 +397,8 @@ def notify_customer_of_reschedule(booking, old_scheduled_at) -> None:
     lang = _lang(booking)
     values = {
         "site": _brand_name(booking),
-        "old": f"{_when(old_scheduled_at)}",
-        "new": f"{_when(booking.scheduled_at)}",
+        "old": _when(old_scheduled_at),
+        "new": _customer_when(booking.scheduled_at, lang),
     }
     _send_sms(
         booking.customer.phone,
@@ -451,7 +458,7 @@ def notify_dispatcher_of_customer_cancellation(booking) -> None:
 def notify_customer_of_cancellation(booking) -> None:
     """Dispatcher cancelled the booking."""
     lang = _lang(booking)
-    values = {"site": _brand_name(booking), "when": f"{_when(booking.scheduled_at)}"}
+    values = {"site": _brand_name(booking), "when": _customer_when(booking.scheduled_at, lang)}
     _send_sms(
         booking.customer.phone,
         text(

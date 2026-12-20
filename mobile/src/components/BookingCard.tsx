@@ -48,7 +48,7 @@ export function BookingCard({
       </Text>
       <Text style={styles.meta}>
         {new Date(booking.scheduled_at).toLocaleString("pl-PL", {
-          day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+          timeZone: "Europe/Warsaw", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
         })}
         {" · "}
         {booking.customer_name || booking.customer_phone}

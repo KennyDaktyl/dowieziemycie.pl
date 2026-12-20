@@ -150,7 +150,8 @@ def resolve_payment_link(booking: Booking) -> dict:
                         "name": text(language, product_key),
                         "description": (
                             f"{booking.pickup_address} → {booking.dropoff_address}, "
-                            f"{timezone.localtime(booking.scheduled_at):%d.%m.%Y %H:%M}"
+                            f"{timezone.localtime(booking.scheduled_at):%d.%m.%Y %H:%M} "
+                            f"({text(language, 'polish_time')})"
                         )[:500],
                     },
                 },

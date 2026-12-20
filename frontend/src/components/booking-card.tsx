@@ -15,11 +15,13 @@ import { reverseGeocode } from "@/lib/geocode";
 import { absoluteImageUrl } from "@/lib/images";
 import type { ContactInfo, DriverEta, RouteEstimate, Vehicle } from "@/lib/types";
 import { useToasts } from "@/lib/use-toasts";
+import { warsawParts, warsawScheduledAt } from "@/lib/warsaw-time";
 
 import { AddressSearchField } from "./address-search-field";
 import { DaysOffNotice, isDayOff, useDaysOff } from "./days-off";
 import { PhoneVerifyStep } from "./phone-verify-step";
 import { PriceMeter } from "./price-meter";
+import { WarsawTimeHint, WarsawTimeNotice } from "./warsaw-time-notice";
 
 // Same keys as Booking.referral_source choices in the backend.
 const REFERRAL_SOURCES = ["google", "google_ads", "ai", "friends", "other"] as const;
@@ -49,13 +51,10 @@ function roundCoord(n: number): number {
   return Math.round(n * 1e6) / 1e6;
 }
 
+// Three hours from now on the POLISH clock — the form's date/time are Polish
+// time (lib/warsaw-time.ts), and this also runs on the server render.
 function defaultDateTime() {
-  const inThreeHours = new Date(Date.now() + 3 * 60 * 60 * 1000);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return {
-    date: `${inThreeHours.getFullYear()}-${pad(inThreeHours.getMonth() + 1)}-${pad(inThreeHours.getDate())}`,
-    time: `${pad(inThreeHours.getHours())}:${pad(inThreeHours.getMinutes())}`,
-  };
+  return warsawParts(new Date(Date.now() + 3 * 60 * 60 * 1000));
 }
 
 export function BookingCard({ contact }: { contact: ContactInfo }) {
@@ -96,6 +95,7 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [formHydrated, setFormHydrated] = useState(false);
   const tDaysOff = useTranslations("DaysOff");
+  const tWarsaw = useTranslations("WarsawTime");
   const daysOff = useDaysOff();
   const dayOff = isDayOff(daysOff, date);
 
@@ -270,7 +270,8 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
       const timer = setTimeout(() => setEstimate(null), 0);
       return () => clearTimeout(timer);
     }
-    const scheduledAt = new Date(`${date}T${time}:00`).toISOString();
+    // Polish wall-clock time, no offset — see lib/warsaw-time.ts.
+    const scheduledAt = warsawScheduledAt(date, time);
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setEstimating(true);
@@ -409,7 +410,9 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
     }
     setStatus("submitting");
     try {
-      const scheduledAt = new Date(`${date}T${time}:00`).toISOString();
+      // Polish wall-clock time, no offset: the backend reads it as
+      // Europe/Warsaw whatever the browser's zone is (lib/warsaw-time.ts).
+      const scheduledAt = warsawScheduledAt(date, time);
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -641,6 +644,15 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
                     {dropoffText}
                   </div>
                 </div>
+                {date && time && (
+                  <div className="col-span-2">
+                    <div className="text-[11px] tracking-wide text-muted uppercase">{tWarsaw("summaryWhen")}</div>
+                    <div className="mt-0.5 font-semibold text-text">
+                      {date.split("-").reverse().join(".")}, {time}{" "}
+                      <span className="font-normal text-muted">({tWarsaw("polishTime")})</span>
+                    </div>
+                  </div>
+                )}
                 <div>
                   <div className="text-[11px] tracking-wide text-muted uppercase">{t("summaryDistance")}</div>
                   <div className="font-heading mt-0.5 text-[19px] font-bold text-text">
@@ -717,6 +729,7 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
               <label className="font-label text-[11.5px] font-semibold tracking-[0.08em] text-muted uppercase">
                 {t("time")}
               </label>
+              <WarsawTimeHint />
               <input
                 type="time"
                 value={time}
@@ -725,6 +738,8 @@ export function BookingCard({ contact }: { contact: ContactInfo }) {
               />
             </div>
           </div>
+
+          <WarsawTimeNotice date={date} time={time} />
 
           {dayOff && <p className="text-[13.5px] font-semibold text-red">{tDaysOff("dateError")}</p>}
 

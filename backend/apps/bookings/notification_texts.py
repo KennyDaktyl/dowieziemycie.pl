@@ -10,7 +10,7 @@ diacritics at send time. The German SMS copy is therefore spelled with
 ae/oe/ue/ss up front ("Gueltig", not "Gültig" -> "Gultig"); English is ASCII
 anyway. E-mail copy uses proper characters.
 
-Placeholders: {site} brand name, {when} "dd.mm HH:MM"; amounts arrive
+Placeholders: {site} brand name, {when} "dd.mm HH:MM (czas polski)"; amounts arrive
 pre-formatted (see notifications._money).
 """
 
@@ -20,6 +20,8 @@ from config.sites import DEFAULT_LANGUAGE
 TEXTS = {
     "pl": {
         "otp_sms": "{site} - Twoj kod: {code}. Wazny {minutes} min.",
+        # Appended to every {when} in customer messages: the time is Polish time.
+        "polish_time": "czas polski",
         "tagline_dowieziemycie": "Twój sąsiad z busem",
         "tagline_transfer247": "Transfery lotniskowe bez stresu",
         # --- confirmation -------------------------------------------------
@@ -88,6 +90,8 @@ TEXTS = {
     },
     "en": {
         "otp_sms": "{site} - Your code: {code}. Valid for {minutes} min.",
+        # Appended to every {when} in customer messages: the time is Polish time.
+        "polish_time": "Polish time",
         "tagline_dowieziemycie": "Your neighbourhood van",
         "tagline_transfer247": "Stress-free airport transfers",
         "confirmed_sms": (
@@ -151,6 +155,8 @@ TEXTS = {
     },
     "de": {
         "otp_sms": "{site} - Ihr Code: {code}. Gueltig {minutes} Min.",
+        # Appended to every {when} in customer messages: the time is Polish time.
+        "polish_time": "polnische Zeit",
         "tagline_dowieziemycie": "Ihr Nachbar mit dem Bus",
         "tagline_transfer247": "Stressfreie Flughafentransfers",
         "confirmed_sms": (

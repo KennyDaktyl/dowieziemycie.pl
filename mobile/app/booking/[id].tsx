@@ -84,12 +84,21 @@ const RESULTING_DRIVER_STATUS: Record<string, "JADACY_PO_KLIENTA" | "W_KURSIE" |
   finish: "DOSTEPNY",
 };
 
+// Booking times are Polish time (Europe/Warsaw) whatever zone the phone is
+// set to: shown in Warsaw time, and sent back without an offset, which the
+// backend (TIME_ZONE="Europe/Warsaw") reads as Warsaw time.
 function toDateEditFields(iso: string): { dateText: string; timeText: string } {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Warsaw", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    })
+      .formatToParts(new Date(iso))
+      .map((p) => [p.type, p.value]),
+  );
   return {
-    dateText: `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`,
-    timeText: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    dateText: `${parts.day}.${parts.month}.${parts.year}`,
+    timeText: `${parts.hour}:${parts.minute}`,
   };
 }
 
@@ -99,8 +108,16 @@ function parseDateEditFields(dateText: string, timeText: string): string | null 
   if (!dateMatch || !timeMatch) return null;
   const [, day, month, year] = dateMatch;
   const [, hour, minute] = timeMatch;
-  const d = new Date(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute));
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  // Rejects impossible dates (31.02) without reading them in the phone's zone.
+  const check = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute)));
+  if (
+    Number.isNaN(check.getTime()) || check.getUTCDate() !== Number(day)
+    || check.getUTCHours() !== Number(hour) || Number(minute) > 59
+  ) {
+    return null;
+  }
+  const pad = (n: string) => n.padStart(2, "0");
+  return `${year}-${pad(month)}-${pad(day)}T${pad(hour)}:${minute}:00`;
 }
 
 function Section({ title, icon, children }: { title: string; icon: keyof typeof Ionicons.glyphMap; children: ReactNode }) {

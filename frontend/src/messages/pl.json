@@ -548,5 +548,12 @@
     "colOnDemand": "Na już",
     "individualQuote": "wycena indywidualna",
     "pricesNote": "Stała cena za cały bus (do 6 osób), z VAT, bez dopłat w nocy i w weekend. „Z rezerwacją” — kurs zamówiony z wyprzedzeniem. Cenę dla swojego adresu zobaczysz w formularzu rezerwacji."
+  },
+  "WarsawTime": {
+    "hint": "Godzina w czasie polskim (Kraków)",
+    "noticeNow": "Uwaga: podajesz godzinę w czasie polskim, u Ciebie ({city}) jest teraz {now}, w Polsce {warsawNow}.",
+    "noticeConverted": "Uwaga: podajesz godzinę w czasie polskim. {warsaw} w Polsce = {local} u Ciebie ({city}).",
+    "summaryWhen": "Termin",
+    "polishTime": "czas polski"
   }
 }

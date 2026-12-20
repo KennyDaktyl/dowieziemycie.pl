@@ -548,5 +548,12 @@
     "colOnDemand": "On demand",
     "individualQuote": "individual quote",
     "pricesNote": "Fixed price for the whole minibus (up to 6 people), VAT included, no night or weekend surcharge. “Booked ahead” — a ride booked in advance. See the price for your address in the booking form."
+  },
+  "WarsawTime": {
+    "hint": "Time in Polish local time (Kraków, CET/CEST)",
+    "noticeNow": "Please note: enter the time in Polish local time. It is now {now} your time ({city}) and {warsawNow} in Poland.",
+    "noticeConverted": "Please note: enter the time in Polish local time. {warsaw} in Poland = {local} your time ({city}).",
+    "summaryWhen": "Pick-up",
+    "polishTime": "Polish time"
   }
 }
