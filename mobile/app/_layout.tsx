@@ -9,6 +9,14 @@ import { StatusBar } from "expo-status-bar";
 import { AuthProvider } from "@/lib/auth-context";
 import { colors } from "@/lib/theme";
 
+const detailHeader = {
+  headerShown: true,
+  headerStyle: { backgroundColor: colors.panel },
+  headerTintColor: colors.text,
+  headerTitleStyle: { fontSize: 15 },
+  headerBackTitle: "Wstecz",
+};
+
 export default function RootLayout() {
   return (
     <AuthProvider>
@@ -26,6 +34,8 @@ export default function RootLayout() {
             headerBackTitle: "Wstecz",
           }}
         />
+        <Stack.Screen name="payment-link/new" options={{ ...detailHeader, title: "Nowy link płatności" }} />
+        <Stack.Screen name="payment-link/[id]" options={{ ...detailHeader, title: "Link płatności" }} />
       </Stack>
     </AuthProvider>
   );

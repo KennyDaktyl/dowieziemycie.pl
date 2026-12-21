@@ -4,7 +4,7 @@ from rest_framework import serializers
 from config.sites import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES
 
 from .availability import assert_bookings_open, assert_not_day_off, has_conflicting_booking
-from .models import Booking, Coupon, DaysOff, LocalFarePolicy, PricingTier
+from .models import Booking, Coupon, DaysOff, LocalFarePolicy, ManualPaymentLink, PricingTier
 from .payments import currency_for_language, deposit_in_currency, outstanding_in_currency
 from .pricing import estimate_price
 from .routing import get_route_distance_km
@@ -118,6 +118,8 @@ class BookingSerializer(serializers.ModelSerializer):
     # payment endpoint and the SMS link charge.
     deposit_amount_eur = serializers.SerializerMethodField()
     remaining_amount_eur = serializers.SerializerMethodField()
+    # UNPAID | DEPOSIT_PAID | PAID_IN_FULL — see Booking.payment_state.
+    payment_state = serializers.CharField(read_only=True)
 
     class Meta:
         model = Booking
@@ -130,7 +132,7 @@ class BookingSerializer(serializers.ModelSerializer):
             "driver_vehicle_plate", "driver_vehicle_seats", "created_at",
             "confirmed_at", "payment_deadline", "deposit_amount", "deposit_amount_eur", "paid_at", "remainder_paid_at",
             "remaining_amount", "remaining_amount_eur", "booked_vehicle_id", "booked_vehicle_name",
-            "booked_vehicle_plate", "booked_vehicle_seats",
+            "booked_vehicle_plate", "booked_vehicle_seats", "payment_state",
         ]
         read_only_fields = fields
 
@@ -161,6 +163,7 @@ class DriverBookingSerializer(serializers.ModelSerializer):
     deposit_amount_eur = serializers.SerializerMethodField()
     remaining_amount = serializers.SerializerMethodField()
     remaining_amount_eur = serializers.SerializerMethodField()
+    payment_state = serializers.CharField(read_only=True)
 
     class Meta:
         model = Booking
@@ -177,6 +180,7 @@ class DriverBookingSerializer(serializers.ModelSerializer):
             "assigned_driver_id", "assigned_driver_name", "fixed_route_name", "tour_name",
             "language", "payment_currency", "price_eur", "deposit_amount_eur", "remainder_amount",
             "remainder_amount_eur", "remaining_amount", "remaining_amount_eur", "payment_link_sent_at",
+            "payment_state",
         ]
         read_only_fields = fields
 
@@ -463,3 +467,29 @@ class CatalogBookingCreateSerializer(serializers.Serializer):
 
     def to_representation(self, instance):
         return BookingSerializer(instance, context=self.context).data
+
+
+class ManualPaymentLinkSerializer(serializers.ModelSerializer):
+    """A dispatcher-made payment link, as the driver app's "Płatności" tab
+    shows it."""
+
+    effective_status = serializers.CharField(read_only=True)
+    reference = serializers.CharField(read_only=True)
+    url = serializers.SerializerMethodField()
+    created_by_name = serializers.CharField(source="created_by.name", read_only=True, default=None)
+
+    class Meta:
+        model = ManualPaymentLink
+        fields = [
+            "id", "reference", "site", "language", "currency", "product_name", "description", "amount",
+            "customer_name", "customer_email", "customer_phone", "note", "booking",
+            "status", "effective_status", "expires_at", "paid_at", "paid_amount", "url",
+            "link_sent_email_at", "link_sent_sms_at", "confirmation_sent_at",
+            "created_by_name", "created_at", "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_url(self, obj):
+        from .manual_payment_links import manual_link_url
+
+        return manual_link_url(obj)

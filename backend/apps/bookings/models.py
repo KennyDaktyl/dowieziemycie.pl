@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -267,7 +269,7 @@ class Booking(models.Model):
     class Status(models.TextChoices):
         NOWA = "NOWA", "Nowa (oczekuje na potwierdzenie)"
         POTWIERDZONA = "POTWIERDZONA", "Potwierdzona (oczekuje na zaliczkę)"
-        OPLACONA = "OPLACONA", "Opłacona (oczekuje na kierowcę)"
+        OPLACONA = "OPLACONA", "Opłacona (czeka na kierowcę)"
         KIEROWCA_W_DRODZE = "KIEROWCA_W_DRODZE", "Kierowca w drodze"
         W_TRAKCIE = "W_TRAKCIE", "W trakcie kursu"
         ZAKONCZONA = "ZAKONCZONA", "Zakończona"
@@ -467,6 +469,22 @@ class Booking(models.Model):
     def __str__(self):
         return f"{self.customer} · {self.pickup_address} → {self.dropoff_address} ({self.scheduled_at:%Y-%m-%d %H:%M})"
 
+    class PaymentState(models.TextChoices):
+        UNPAID = "UNPAID", "Nieopłacona"
+        DEPOSIT_PAID = "DEPOSIT_PAID", "Opłacono zaliczkę"
+        PAID_IN_FULL = "PAID_IN_FULL", "Opłacono całość"
+
+    @property
+    def payment_state(self) -> str:
+        """How much has been paid, independent of the ride's progress: the
+        balance often lands after the ride (ZAKONCZONA), so `status` alone
+        cannot say it. remainder_paid_at is also set for a one-go full payment."""
+        if self.remainder_paid_at is not None:
+            return self.PaymentState.PAID_IN_FULL
+        if self.paid_at is not None:
+            return self.PaymentState.DEPOSIT_PAID
+        return self.PaymentState.UNPAID
+
 
 class Payment(models.Model):
     """One row per Stripe PaymentIntent attempt — a log/audit layer under
@@ -513,3 +531,90 @@ class Payment(models.Model):
     def __str__(self):
         symbol = "zł" if self.currency == self.Currency.PLN else "€"
         return f"{self.booking} · {self.get_kind_display()} · {self.amount} {symbol} ({self.get_status_display()})"
+
+
+class ManualPaymentLink(models.Model):
+    """A Stripe payment the dispatcher creates by hand in the driver app —
+    a customer who rang to pay a deposit without booking on the site. Not
+    tied to a Booking (Payment requires one and the booking webhook flow
+    relies on that), so it has its own row, status and webhook branch. It
+    is paid through the same short link as bookings: /pay/<token>."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Oczekuje"
+        PAID = "PAID", "Opłacony"
+        EXPIRED = "EXPIRED", "Wygasł"
+        CANCELLED = "CANCELLED", "Anulowany"
+
+    class Currency(models.TextChoices):
+        PLN = "pln", "PLN"
+        EUR = "eur", "EUR"
+
+    # The lifetimes the dispatcher can pick, in hours. Stripe caps a Checkout
+    # Session at 24 h, but the session is created only when the customer
+    # clicks, so a longer link would still work (see manual_payment_links).
+    VALID_HOURS = (1, 12, 24)
+    DEFAULT_VALID_HOURS = 12
+
+    # Stripe's minimum charge per currency.
+    MIN_AMOUNT = {"pln": Decimal("2.00"), "eur": Decimal("0.50")}
+
+    site = models.CharField("marka", max_length=20, choices=SITE_CHOICES)
+    language = models.CharField("język klienta", max_length=2, choices=LANGUAGE_CHOICES, default=DEFAULT_LANGUAGE)
+    currency = models.CharField("waluta", max_length=3, choices=Currency.choices, default=Currency.PLN)
+    product_name = models.CharField("nazwa produktu", max_length=120)
+    description = models.CharField(
+        "opis", max_length=500, blank=True, help_text="Widoczny dla klienta na stronie płatności Stripe.",
+    )
+    amount = models.DecimalField("kwota", max_digits=8, decimal_places=2)
+    customer_name = models.CharField("klient", max_length=120)
+    customer_email = models.EmailField("e-mail klienta")
+    customer_phone = models.CharField("telefon klienta", max_length=20, blank=True)
+    token = models.CharField(max_length=16, unique=True, editable=False)
+    expires_at = models.DateTimeField("ważny do")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    stripe_checkout_session_id = models.CharField(max_length=100, blank=True, editable=False)
+    stripe_payment_intent_id = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    paid_at = models.DateTimeField("opłacono", null=True, blank=True, editable=False)
+    paid_amount = models.DecimalField(
+        "wpłacono", max_digits=8, decimal_places=2, null=True, blank=True, editable=False,
+        help_text="Kwota, która faktycznie wpłynęła według Stripe.",
+    )
+    created_by = models.ForeignKey(
+        Driver, on_delete=models.SET_NULL, null=True, blank=True, related_name="manual_payment_links",
+        verbose_name="utworzył",
+    )
+    note = models.CharField("notatka wewnętrzna", max_length=300, blank=True)
+    booking = models.ForeignKey(
+        Booking, on_delete=models.SET_NULL, null=True, blank=True, related_name="manual_payment_links",
+        verbose_name="rezerwacja",
+        help_text="Opcjonalne powiązanie z rezerwacją. Nie zmienia statusu rezerwacji.",
+    )
+    link_sent_email_at = models.DateTimeField("link wysłany e-mailem", null=True, blank=True, editable=False)
+    link_sent_sms_at = models.DateTimeField("link wysłany SMS-em", null=True, blank=True, editable=False)
+    confirmation_sent_at = models.DateTimeField(
+        "potwierdzenie wysłane", null=True, blank=True, editable=False,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Ręczny link płatności"
+        verbose_name_plural = "Ręczne linki płatności"
+
+    def __str__(self):
+        return f"{self.reference} · {self.customer_name} · {self.amount} {self.get_currency_display()}"
+
+    @property
+    def effective_status(self) -> str:
+        """PENDING past expires_at reads as EXPIRED right away — no waiting
+        for the cron to write it."""
+        if self.status == self.Status.PENDING and self.expires_at and timezone.now() >= self.expires_at:
+            return self.Status.EXPIRED
+        return self.status
+
+    @property
+    def reference(self) -> str:
+        prefix = "T247" if self.site == "transfer247" else "DC"
+        return f"{prefix}-M-{self.pk or 0:06d}"

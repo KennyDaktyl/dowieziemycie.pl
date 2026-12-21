@@ -6,7 +6,16 @@ from django.utils import timezone
 from django.utils.html import format_html
 
 from .availability import COMMITTED_STATUSES
-from .models import Booking, BookingSettings, Coupon, DaysOff, LocalFarePolicy, Payment, PricingTier
+from .models import (
+    Booking,
+    BookingSettings,
+    Coupon,
+    DaysOff,
+    LocalFarePolicy,
+    ManualPaymentLink,
+    Payment,
+    PricingTier,
+)
 from .notifications import send_payment_link_sms
 from .payment_links import PaymentLinkError, amount_due, payment_link_url
 from .payments import default_deposit, format_amount
@@ -92,14 +101,34 @@ class DaysOffAdmin(admin.ModelAdmin):
             )
 
 
+class PaymentStateFilter(admin.SimpleListFilter):
+    """Filter by Booking.payment_state (a computed property, not a column)."""
+
+    title = "płatność"
+    parameter_name = "payment_state"
+
+    def lookups(self, request, model_admin):
+        return Booking.PaymentState.choices
+
+    def queryset(self, request, queryset):
+        value = self.value()
+        if value == Booking.PaymentState.PAID_IN_FULL:
+            return queryset.filter(remainder_paid_at__isnull=False)
+        if value == Booking.PaymentState.DEPOSIT_PAID:
+            return queryset.filter(paid_at__isnull=False, remainder_paid_at__isnull=True)
+        if value == Booking.PaymentState.UNPAID:
+            return queryset.filter(paid_at__isnull=True, remainder_paid_at__isnull=True)
+        return queryset
+
+
 @admin.register(Booking)
 class BookingAdmin(admin.ModelAdmin):
     list_display = (
         "customer", "pickup_address", "dropoff_address", "scheduled_at", "passenger_count",
-        "child_seat_ages", "bike_count", "status", "distance_km", "pricing_mode", "is_reserved",
-        "price", "coupon", "assigned_driver",
+        "child_seat_ages", "bike_count", "status", "payment_state_label", "distance_km", "pricing_mode",
+        "is_reserved", "price", "coupon", "assigned_driver",
     )
-    list_filter = ("status", "pricing_mode", "is_reserved", "assigned_driver", "referral_source")
+    list_filter = ("status", PaymentStateFilter, "pricing_mode", "is_reserved", "assigned_driver", "referral_source")
     list_editable = ("price", "assigned_driver")
     search_fields = ("customer__phone", "customer__name", "pickup_address", "dropoff_address", "flight_number")
     date_hierarchy = "scheduled_at"
@@ -118,6 +147,10 @@ class BookingAdmin(admin.ModelAdmin):
         "created_at", "confirmed_at", "paid_at", "remainder_paid_at",
         "started_at", "completed_at", "tracking_code", "tracking_code_valid_from", "tracking_code_expires_at",
     )
+
+    @admin.display(description="Płatność")
+    def payment_state_label(self, obj):
+        return Booking.PaymentState(obj.payment_state).label
 
     @admin.display(description="Link do płatności")
     def payment_link_panel(self, obj):
@@ -305,6 +338,51 @@ class PaymentAdmin(admin.ModelAdmin):
     @admin.display(description="Z linku SMS", boolean=True)
     def via_link(self, obj):
         return bool(obj.stripe_checkout_session_id)
+
+
+@admin.register(ManualPaymentLink)
+class ManualPaymentLinkAdmin(admin.ModelAdmin):
+    """Links made in the driver app's "Płatności" tab. Read-mostly: amounts
+    and Stripe fields are fixed once the link is out; the note and the
+    booking it belongs to can still be filled in here."""
+
+    list_display = (
+        "reference", "site", "customer_name", "product_name", "amount", "currency", "status_label",
+        "expires_at", "paid_at", "created_by",
+    )
+    list_filter = ("status", "site", "currency")
+    search_fields = ("customer_name", "customer_email", "customer_phone", "product_name", "token")
+    date_hierarchy = "created_at"
+    autocomplete_fields = ("booking",)
+    readonly_fields = (
+        "reference", "link_url", "site", "language", "currency", "product_name", "description", "amount",
+        "customer_name", "customer_email", "customer_phone", "status", "expires_at", "created_by",
+        "stripe_checkout_session_id", "stripe_payment_intent_id", "paid_at", "paid_amount",
+        "link_sent_email_at", "link_sent_sms_at", "confirmation_sent_at", "created_at", "updated_at",
+    )
+    fields = (
+        "reference", "link_url", "status", "site", "language", "product_name", "description", "amount",
+        "currency", "customer_name", "customer_email", "customer_phone", "expires_at", "note", "booking",
+        "paid_at", "paid_amount", "stripe_checkout_session_id", "stripe_payment_intent_id",
+        "link_sent_email_at", "link_sent_sms_at", "confirmation_sent_at", "created_by", "created_at", "updated_at",
+    )
+
+    def has_add_permission(self, request):
+        return False  # made in the driver app, where the e-mail/SMS sending lives
+
+    @admin.display(description="Numer")
+    def reference(self, obj):
+        return obj.reference
+
+    @admin.display(description="Status")
+    def status_label(self, obj):
+        return ManualPaymentLink.Status(obj.effective_status).label
+
+    @admin.display(description="Link")
+    def link_url(self, obj):
+        from .manual_payment_links import manual_link_url
+
+        return manual_link_url(obj) if obj.pk else "—"
 
 
 admin.site.site_header = "dowieziemycie.pl — panel admina"

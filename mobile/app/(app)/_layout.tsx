@@ -71,6 +71,14 @@ export default function AppLayout() {
           tabBarIcon: ({ color, focused }) => <TabIcon name="star" color={color} focused={focused} />,
         }}
       />
+      <Tabs.Screen
+        name="payments"
+        options={{
+          title: "Płatności",
+          href: driver.is_dispatcher ? undefined : null,
+          tabBarIcon: ({ color, focused }) => <TabIcon name="card" color={color} focused={focused} />,
+        }}
+      />
     </Tabs>
   );
 }

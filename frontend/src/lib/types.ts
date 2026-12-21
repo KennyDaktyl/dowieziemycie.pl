@@ -293,6 +293,8 @@ export interface Booking {
   deposit_amount: string | null;
   paid_at: string | null;
   remainder_paid_at: string | null;
+  /** UNPAID | DEPOSIT_PAID | PAID_IN_FULL — set by the API (older responses lack it). */
+  payment_state?: "UNPAID" | "DEPOSIT_PAID" | "PAID_IN_FULL";
   remaining_amount: string | null;
 }
 

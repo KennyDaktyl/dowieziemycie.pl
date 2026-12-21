@@ -3,10 +3,12 @@ schedule, registering the mobile app's push token. All authenticated via
 DriverJWTAuthentication (a driver's token, not a customer's or Django User's)."""
 
 import random
+import re
 from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import PermissionDenied
@@ -14,7 +16,13 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.bookings.models import Booking
+from apps.bookings.manual_payment_links import (
+    PRODUCT_PRESETS,
+    cancel_manual_link,
+    create_manual_link,
+    sync_from_stripe,
+)
+from apps.bookings.models import Booking, ManualPaymentLink
 from apps.bookings.notifications import (
     issue_payment_link,
     notify_customer_driver_en_route,
@@ -24,10 +32,11 @@ from apps.bookings.notifications import (
     notify_customer_ride_finished,
     notify_customer_ride_started,
 )
-from apps.bookings.serializers import DriverBookingSerializer
+from apps.bookings.serializers import DriverBookingSerializer, ManualPaymentLinkSerializer
 from apps.bookings.payment_links import PaymentLinkError
 from apps.bookings.services import BookingConfirmError, confirm_booking, extend_payment_deadline
 from apps.tracking.services import broadcast_driver_update, update_driver_position
+from config.sites import LANGUAGE_CHOICES, SITE_CHOICES
 
 from .authentication import DriverJWTAuthentication
 from .models import Driver
@@ -53,6 +62,12 @@ class DriverMeView(APIView):
         # every request (see .authentication) — never the stale token payload.
         data = DriverLiveStatusSerializer(request.user).data
         data["is_dispatcher"] = request.user.is_dispatcher
+        if request.user.is_dispatcher:
+            # The "Płatności" tab's form: product-name chips per customer
+            # language and the allowed link lifetimes, kept server-side.
+            data["payment_link_presets"] = PRODUCT_PRESETS
+            data["payment_link_valid_hours"] = list(ManualPaymentLink.VALID_HOURS)
+            data["payment_link_default_valid_hours"] = ManualPaymentLink.DEFAULT_VALID_HOURS
         return Response(data)
 
 
@@ -642,3 +657,209 @@ class RemainderLinkView(APIView):
         except PaymentLinkError as exc:
             return Response({"detail": exc.detail}, status=status.HTTP_409_CONFLICT)
         return Response({"booking": DriverBookingSerializer(booking).data, "link": link})
+
+
+# --- manual payment links ("Płatności" tab) ---------------------------------
+
+class ManualPaymentLinkCreateSerializer(serializers.Serializer):
+    site = serializers.ChoiceField(choices=SITE_CHOICES)
+    language = serializers.ChoiceField(choices=LANGUAGE_CHOICES, required=False, default="pl")
+    currency = serializers.ChoiceField(choices=ManualPaymentLink.Currency.choices, required=False)
+    product_name = serializers.CharField(max_length=120)
+    description = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
+    amount = serializers.DecimalField(max_digits=8, decimal_places=2)
+    customer_name = serializers.CharField(max_length=120)
+    customer_email = serializers.EmailField()
+    customer_phone = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
+    valid_hours = serializers.ChoiceField(
+        choices=ManualPaymentLink.VALID_HOURS, required=False, default=ManualPaymentLink.DEFAULT_VALID_HOURS,
+    )
+    note = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")
+    send_email = serializers.BooleanField(required=False, default=True)
+    send_sms = serializers.BooleanField(required=False, default=False)
+
+    def validate_product_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Podaj nazwę produktu.")
+        return value
+
+    def validate_customer_name(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Podaj imię i nazwisko klienta.")
+        return value
+
+    def validate_customer_phone(self, value):
+        value = re.sub(r"[\s\-()]", "", value)
+        if not value:
+            return ""
+        if re.fullmatch(r"\d{9}", value):  # a bare Polish number
+            value = f"+48{value}"
+        elif value.startswith("00"):
+            value = f"+{value[2:]}"
+        if not re.fullmatch(r"\+?\d{9,15}", value):
+            raise serializers.ValidationError("Podaj numer telefonu w formacie +48123456789 lub 123456789.")
+        return value
+
+    def validate(self, data):
+        from apps.bookings.payments import currency_for_language
+
+        data["currency"] = data.get("currency") or currency_for_language(data["language"])
+        minimum = ManualPaymentLink.MIN_AMOUNT[data["currency"]]
+        if data["amount"] < minimum:
+            symbol = "zł" if data["currency"] == "pln" else "EUR"
+            raise serializers.ValidationError({"amount": f"Minimalna kwota to {minimum} {symbol}."})
+        if data["send_sms"] and not data["customer_phone"]:
+            raise serializers.ValidationError({"customer_phone": "Podaj telefon, żeby wysłać link SMS-em."})
+        return data
+
+
+def _send_link(link, *, send_email: bool, send_sms: bool) -> dict:
+    from apps.bookings.notifications import send_manual_link_email, send_manual_link_sms
+
+    result = {"email_sent": False, "sms_sent": False, "sms_error": None}
+    if send_email:
+        result["email_sent"] = send_manual_link_email(link)
+    if send_sms:
+        try:
+            send_manual_link_sms(link)
+            result["sms_sent"] = True
+        except RuntimeError as exc:  # gateway refusal must not lose the link
+            result["sms_error"] = str(exc)
+    return result
+
+
+class ManualPaymentLinkListCreateView(APIView):
+    """GET  /api/fleet/driver/payment-links/?status=&site= — newest first.
+    POST /api/fleet/driver/payment-links/ — create (and optionally e-mail /
+    text) a payment link for a customer without a booking. Dispatcher-only."""
+
+    authentication_classes = [DriverJWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        denied = _dispatcher_only(request)
+        if denied:
+            return denied
+        queryset = ManualPaymentLink.objects.select_related("created_by").order_by("-created_at")
+        site = request.query_params.get("site")
+        if site:
+            queryset = queryset.filter(site=site)
+        wanted = request.query_params.get("status")
+        now = timezone.now()
+        if wanted == ManualPaymentLink.Status.PENDING:
+            queryset = queryset.filter(status=wanted, expires_at__gt=now)
+        elif wanted == ManualPaymentLink.Status.EXPIRED:
+            queryset = queryset.filter(
+                Q(status=wanted) | Q(status=ManualPaymentLink.Status.PENDING, expires_at__lte=now),
+            )
+        elif wanted:
+            queryset = queryset.filter(status=wanted)
+        return Response(ManualPaymentLinkSerializer(queryset[:200], many=True).data)
+
+    def post(self, request):
+        denied = _dispatcher_only(request)
+        if denied:
+            return denied
+        serializer = ManualPaymentLinkCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        send_email, send_sms = data.pop("send_email"), data.pop("send_sms")
+        link = create_manual_link(created_by=request.user, **data)
+        sending = _send_link(link, send_email=send_email, send_sms=send_sms)
+        link.refresh_from_db()
+        return Response(
+            {**ManualPaymentLinkSerializer(link).data, **sending}, status=status.HTTP_201_CREATED,
+        )
+
+
+def _get_link(request, link_id):
+    denied = _dispatcher_only(request)
+    if denied:
+        return None, denied
+    link = ManualPaymentLink.objects.select_related("created_by").filter(id=link_id).first()
+    if not link:
+        return None, Response({"detail": "Nie znaleziono linku płatności."}, status=status.HTTP_404_NOT_FOUND)
+    return link, None
+
+
+class ManualPaymentLinkDetailView(APIView):
+    """GET /api/fleet/driver/payment-links/<id>/ — a PENDING link with a
+    Checkout Session is re-checked with Stripe (webhook safety net)."""
+
+    authentication_classes = [DriverJWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, link_id):
+        link, denied = _get_link(request, link_id)
+        if denied:
+            return denied
+        link = sync_from_stripe(link)
+        return Response(ManualPaymentLinkSerializer(link).data)
+
+
+class ManualPaymentLinkCancelView(APIView):
+    """POST /api/fleet/driver/payment-links/<id>/cancel/"""
+
+    authentication_classes = [DriverJWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, link_id):
+        link, denied = _get_link(request, link_id)
+        if denied:
+            return denied
+        link = sync_from_stripe(link)  # don't cancel something the customer just paid
+        try:
+            link = cancel_manual_link(link)
+        except PaymentLinkError as exc:
+            return Response({"detail": exc.detail}, status=status.HTTP_409_CONFLICT)
+        return Response(ManualPaymentLinkSerializer(link).data)
+
+
+class ManualPaymentLinkResendSerializer(serializers.Serializer):
+    channel = serializers.ChoiceField(choices=["email", "sms", "confirmation"])
+
+
+class ManualPaymentLinkResendView(APIView):
+    """POST /api/fleet/driver/payment-links/<id>/resend/ {channel} — the link
+    again by e-mail or SMS (only while payable), or the payment confirmation
+    e-mail (only once paid)."""
+
+    authentication_classes = [DriverJWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, link_id):
+        from apps.bookings.notifications import send_manual_payment_confirmation
+
+        link, denied = _get_link(request, link_id)
+        if denied:
+            return denied
+        serializer = ManualPaymentLinkResendSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        channel = serializer.validated_data["channel"]
+        link = sync_from_stripe(link)
+        effective = link.effective_status
+
+        result = {"email_sent": False, "sms_sent": False, "sms_error": None}
+        if channel == "confirmation":
+            if effective != ManualPaymentLink.Status.PAID:
+                return Response(
+                    {"detail": "Potwierdzenie można wysłać dopiero po wpłacie."}, status=status.HTTP_409_CONFLICT,
+                )
+            result["email_sent"] = send_manual_payment_confirmation(link)
+        else:
+            if effective != ManualPaymentLink.Status.PENDING:
+                return Response(
+                    {"detail": "Ten link nie czeka już na płatność — utwórz nowy."}, status=status.HTTP_409_CONFLICT,
+                )
+            if channel == "sms" and not link.customer_phone:
+                return Response({"detail": "Brak numeru telefonu klienta."}, status=status.HTTP_400_BAD_REQUEST)
+            result = _send_link(link, send_email=channel == "email", send_sms=channel == "sms")
+        if channel != "sms" and not result["email_sent"]:
+            return Response(
+                {"detail": "Nie udało się wysłać e-maila. Spróbuj ponownie za chwilę."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        link.refresh_from_db()
+        return Response({**ManualPaymentLinkSerializer(link).data, **result})

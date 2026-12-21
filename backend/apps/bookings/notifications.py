@@ -72,9 +72,10 @@ def short_address(address: str, max_len: int = 50) -> str:
     return (short or address)[:max_len]
 
 
-def _send_email(to_email: str, subject: str, body: str, site: str, *, html_body: str = "") -> None:
+def _send_email(to_email: str, subject: str, body: str, site: str, *, html_body: str = "") -> bool:
+    """True when the mail server accepted the message."""
     if not to_email:
-        return
+        return False
     from django.core.mail import EmailMessage, EmailMultiAlternatives, get_connection
 
     account = settings.EMAIL_ACCOUNTS.get(site) or {}
@@ -102,12 +103,14 @@ def _send_email(to_email: str, subject: str, body: str, site: str, *, html_body:
         message.send(fail_silently=False)
     except Exception:
         logger.exception("Nie udało się wysłać e-maila do %s", to_email)
+        return False
+    return True
 
 
 def _send_customer_email(
     to_email: str, subject: str, site: str, heading: str, body_lines: list, *,
     cta_label: str = "", cta_url: str = "", language: str = "pl",
-) -> None:
+) -> bool:
     """Customer-facing emails get the branded HTML template (see
     email_templates.py) — the plain-text part is just the body lines joined,
     kept as the text/plain alternative for clients that prefer it."""
@@ -117,7 +120,7 @@ def _send_customer_email(
     html_body = render_customer_email_html(
         site, heading, body_lines, cta_label=cta_label, cta_url=cta_url, language=language,
     )
-    _send_email(to_email, subject, plain_body, site, html_body=html_body)
+    return _send_email(to_email, subject, plain_body, site, html_body=html_body)
 
 
 def _send_sms(phone: str, message: str, site: str) -> bool:
@@ -480,3 +483,143 @@ def notify_customer_of_cancellation(booking) -> None:
         cta_url=f"{SITE_URLS[booking.site]}{_BOOK_AGAIN_PATH[booking.site]}",
         language=lang,
     )
+
+
+# --- manual payment links (driver app "Płatności" tab) ----------------------
+
+def _manual_values(link) -> dict:
+    from .manual_payment_links import manual_link_url
+
+    lang = normalize_language(link.language)
+    return {
+        "site": SITE_DISPLAY_NAMES[link.site],
+        "product": link.product_name,
+        "amount": _label(format_amount(link.amount), link.currency, lang),
+        "until": _customer_when(link.expires_at, lang),
+        "link": manual_link_url(link),
+    }
+
+
+def send_manual_link_email(link) -> bool:
+    """E-mails the customer the payment link (branded, "Pay" button)."""
+    lang = normalize_language(link.language)
+    values = _manual_values(link)
+    lines = [text(lang, "manual_link_line_amount", **values)]
+    if link.description:
+        lines.append(link.description)
+    lines.append(text(
+        lang, "manual_link_line_valid", blik=text(lang, "manual_link_blik") if link.currency == "pln" else "",
+        **values,
+    ))
+    sent = _send_customer_email(
+        link.customer_email,
+        text(lang, "manual_link_subject", **values),
+        link.site,
+        text(lang, "manual_link_heading"),
+        lines,
+        cta_label=text(lang, "manual_link_cta", **values),
+        cta_url=values["link"],
+        language=lang,
+    )
+    if sent:
+        link.link_sent_email_at = timezone.now()
+        link.save(update_fields=["link_sent_email_at", "updated_at"])
+    return sent
+
+
+def send_manual_link_sms(link) -> None:
+    """Texts the customer the payment link. Raises RuntimeError when the
+    gateway refuses (SMSAPI may block messages with links) — the caller
+    still has the link to send by hand."""
+    if not link.customer_phone:
+        raise RuntimeError("Brak numeru telefonu klienta.")
+    from apps.accounts.sms import get_sms_backend
+
+    message = text(normalize_language(link.language), "manual_link_sms", **_manual_values(link))
+    try:
+        get_sms_backend().send_message(link.customer_phone, message, link.site)
+    except Exception as exc:
+        logger.exception("Nie udało się wysłać SMS-a z ręcznym linkiem do %s", link.customer_phone)
+        raise RuntimeError(str(exc) or "Bramka SMS nie przyjęła wiadomości.") from exc
+    link.link_sent_sms_at = timezone.now()
+    link.save(update_fields=["link_sent_sms_at", "updated_at"])
+
+
+def send_manual_payment_confirmation(link) -> bool:
+    """"Payment received" e-mail to the customer, from the brand's mailbox,
+    in the link's language."""
+    lang = normalize_language(link.language)
+    booking_settings = BookingSettings.for_site(link.site)
+    paid = link.paid_amount if link.paid_amount is not None else link.amount
+    values = {
+        "site": SITE_DISPLAY_NAMES[link.site],
+        "reference": link.reference,
+        "product": link.product_name,
+        "description": link.description,
+        "amount": _label(format_amount(paid), link.currency, lang),
+        "when": f"{timezone.localtime(link.paid_at or timezone.now()):%d.%m.%Y %H:%M} ({text(lang, 'polish_time')})",
+        "contact": " · ".join(
+            part for part in (booking_settings.dispatcher_phone, booking_settings.dispatcher_email) if part
+        ),
+    }
+    lines = [
+        text(lang, "manual_paid_line_thanks"),
+        text(lang, "manual_paid_line_amount", **values),
+        text(lang, "manual_paid_line_product", **values),
+    ]
+    if link.description:
+        lines.append(text(lang, "manual_paid_line_description", **values))
+    lines += [text(lang, "manual_paid_line_date", **values), text(lang, "manual_paid_line_reference", **values)]
+    if values["contact"]:
+        lines.append(text(lang, "manual_paid_line_contact", **values))
+    sent = _send_customer_email(
+        link.customer_email,
+        text(lang, "manual_paid_subject", **values),
+        link.site,
+        text(lang, "manual_paid_heading"),
+        lines,
+        cta_label=text(lang, "manual_paid_cta"),
+        cta_url=f"{SITE_URLS[link.site]}/{lang}",
+        language=lang,
+    )
+    if sent:
+        link.confirmation_sent_at = timezone.now()
+        link.save(update_fields=["confirmation_sent_at", "updated_at"])
+    return sent
+
+
+def notify_dispatchers_of_manual_payment(link) -> None:
+    """Plain Polish e-mail to the brand's dispatcher address + a push to
+    every dispatcher's phone."""
+    site_name = SITE_DISPLAY_NAMES[link.site]
+    paid = link.paid_amount if link.paid_amount is not None else link.amount
+    amount = _label(format_amount(paid), link.currency, "pl")
+    summary = f"Wpłynęło {amount}: {link.customer_name}, {link.product_name}"
+    body_lines = [
+        f"{site_name}: {summary}.",
+        f"Numer: {link.reference}",
+        f"Klient: {link.customer_name}, {link.customer_email}" + (f", {link.customer_phone}" if link.customer_phone else ""),
+    ]
+    if link.description:
+        body_lines.append(f"Opis: {link.description}")
+    if link.note:
+        body_lines.append(f"Notatka: {link.note}")
+    body_lines.append(f"Opłacono: {timezone.localtime(link.paid_at or timezone.now()):%d.%m.%Y %H:%M}")
+    _send_email(
+        BookingSettings.for_site(link.site).dispatcher_email,
+        f"{site_name}: wpłata {amount} — {link.customer_name} ({link.reference})",
+        "\n".join(body_lines),
+        link.site,
+    )
+
+    from apps.fleet.models import Driver
+    from apps.fleet.push import send_push
+
+    tokens = Driver.objects.filter(is_dispatcher=True).exclude(expo_push_token="").values_list(
+        "expo_push_token", flat=True,
+    )
+    for token in tokens:
+        send_push(
+            token, title=f"Wpłata — {site_name}", body=summary,
+            data={"type": "manual_payment_paid", "payment_link_id": link.id},
+        )

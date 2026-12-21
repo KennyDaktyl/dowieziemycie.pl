@@ -241,7 +241,7 @@ export default function BookingDetailScreen() {
       ? { lat: Number(booking.dropoff_lat), lng: Number(booking.dropoff_lng) }
       : null;
 
-  const status = bookingStatusInfo(booking.status);
+  const status = bookingStatusInfo(booking.status, booking);
   const payment = paymentStatus(booking);
   const amounts = paymentAmounts(booking);
   const actualDuration = formatDuration(booking.started_at, booking.completed_at);

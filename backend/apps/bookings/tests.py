@@ -1664,6 +1664,7 @@ class EverySmsIsAsciiTests(TestCase):
             "new": "25.09 12:00", "price": "180 zł", "deposit": "60 zł", "remaining": "120 zł", "amount": "60 zł",
             "link": "https://transfer247.pl/pay/abc", "driver": "Łukasz Żółć", "pickup": "ul. Żółkiewskiego, Kraków",
             "dropoff": "Größe-Straße, München", "code_": "", "active_from": "25.09 11:00", "deadline": "25.09 13:00",
+            "product": "Zaliczka za transfer", "until": "25.09 12:00",
         }
         checked = 0
         for language, catalog in TEXTS.items():
@@ -1976,3 +1977,335 @@ class WarsawWallClockTests(TestCase):
             with patch("apps.bookings.notifications._send_sms") as mock_sms:
                 notify_customer_of_confirmation(booking)
             self.assertIn(suffix, mock_sms.call_args.args[1])
+
+
+@override_settings(
+    STRIPE_SECRET_KEY="sk_test_dummy",
+    EMAIL_ACCOUNTS={
+        "dowieziemycie": {"from_email": "kontakt@dowieziemycie.pl"},
+        "transfer247": {"from_email": "kontakt@transfer247.pl"},
+    },
+)
+class ManualPaymentLinkTests(TestCase):
+    """Dispatcher-made payment links (driver app "Płatności" tab): created
+    through the app API, paid through the same /pay/<token> short link as
+    bookings, settled by the webhook without touching Payment/Booking.
+    Stripe is mocked."""
+
+    URL = "/api/fleet/driver/payment-links/"
+
+    def setUp(self):
+        from .models import BookingSettings
+
+        self.client = APIClient()
+        self.dispatcher = Driver.objects.create(
+            user=User.objects.create_user(username="szef"), name="Szef", is_dispatcher=True,
+            expo_push_token="ExponentPushToken[szef]",
+        )
+        self.plain_driver = Driver.objects.create(user=User.objects.create_user(username="kierowca"), name="Kierowca")
+        settings_row = BookingSettings.for_site("transfer247")
+        settings_row.dispatcher_phone, settings_row.dispatcher_email = "+48500999888", "szef@transfer247.pl"
+        settings_row.save()
+
+    def _auth(self, driver):
+        return {"HTTP_AUTHORIZATION": f"Bearer {RefreshToken.for_user(driver).access_token}"}
+
+    def _payload(self, **extra):
+        return {
+            "site": "transfer247", "language": "en", "product_name": "Transfer deposit",
+            "description": "Kraków → Balice, 24.12 10:00", "amount": "25", "customer_name": "John Smith",
+            "customer_email": "john@example.com", "valid_hours": 12, "send_email": False, **extra,
+        }
+
+    def _create(self, **extra):
+        return self.client.post(self.URL, self._payload(**extra), format="json", **self._auth(self.dispatcher))
+
+    def _link(self, **extra):
+        from .manual_payment_links import create_manual_link
+
+        fields = {
+            "site": "transfer247", "language": "en", "currency": "eur", "product_name": "Transfer deposit",
+            "amount": Decimal("25.00"), "customer_name": "John Smith", "customer_email": "john@example.com",
+            "valid_hours": 12, **extra,
+        }
+        return create_manual_link(created_by=self.dispatcher, **fields)
+
+    def _session(self, sid="cs_m_1", url="https://checkout.stripe.com/c/pay/cs_m_1", status="open", **extra):
+        from unittest.mock import MagicMock
+
+        session = MagicMock()
+        session.id, session.url, session.status = sid, url, status
+        for key, value in extra.items():
+            setattr(session, key, value)
+        return session
+
+    def _webhook(self, metadata, intent_id="pi_manual_1", amount_received=2500, event_type="payment_intent.succeeded"):
+        import stripe
+
+        event = stripe.Event.construct_from({
+            "id": "evt_m", "object": "event", "type": event_type,
+            "data": {"object": {
+                "id": intent_id, "object": "payment_intent", "metadata": metadata, "amount_received": amount_received,
+            }},
+        }, "sk_test_dummy")
+        with patch("apps.bookings.views.stripe.Webhook.construct_event", return_value=event), \
+                patch("apps.fleet.push.send_push") as push:
+            res = self.client.post(
+                "/api/payments/stripe-webhook/", b"{}", content_type="application/json", HTTP_STRIPE_SIGNATURE="x",
+            )
+        return res, push
+
+    # --- creating ----------------------------------------------------------
+    def test_dispatcher_creates_a_link_and_a_plain_driver_cannot(self):
+        from .models import ManualPaymentLink
+
+        res = self._create()
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data["currency"], "eur")  # follows the English language
+        self.assertEqual(res.data["effective_status"], "PENDING")
+        self.assertTrue(res.data["url"].startswith("https://transfer247.pl/pay/"))
+        link = ManualPaymentLink.objects.get()
+        self.assertEqual(link.created_by, self.dispatcher)
+        self.assertAlmostEqual(
+            (link.expires_at - timezone.now()).total_seconds(), 12 * 3600, delta=60,
+        )
+
+        denied = self.client.post(self.URL, self._payload(), format="json", **self._auth(self.plain_driver))
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(self.client.get(self.URL, **self._auth(self.plain_driver)).status_code, 403)
+
+    def test_validation_of_amount_email_validity_and_sms_phone(self):
+        self.assertIn("amount", self._create(amount="0.40").data)  # EUR minimum is 0.50
+        self.assertIn("amount", self._create(language="pl", amount="1.99").data)  # PLN minimum is 2.00
+        self.assertEqual(self._create(language="pl", amount="2.00").status_code, 201)
+        self.assertIn("customer_email", self._create(customer_email="nie-email").data)
+        self.assertIn("customer_email", self._create(customer_email="").data)
+        self.assertIn("valid_hours", self._create(valid_hours=48).data)
+        self.assertIn("customer_phone", self._create(send_sms=True).data)
+
+    def test_creating_with_send_email_sends_the_link_from_the_brand_mailbox(self):
+        from django.core import mail
+
+        res = self._create(send_email=True)
+
+        self.assertTrue(res.data["email_sent"])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].from_email, "kontakt@transfer247.pl")
+        self.assertEqual(mail.outbox[0].to, ["john@example.com"])
+        self.assertIn(res.data["url"], mail.outbox[0].alternatives[0][0])
+        self.assertIsNotNone(res.data["link_sent_email_at"])
+
+    def test_a_refused_sms_still_returns_the_link(self):
+        with patch("apps.accounts.sms.ConsoleSmsBackend.send_message", side_effect=RuntimeError("94 link")):
+            res = self._create(send_sms=True, customer_phone="600 100 200")
+
+        self.assertEqual(res.status_code, 201)
+        self.assertFalse(res.data["sms_sent"])
+        self.assertIn("94", res.data["sms_error"])
+        self.assertEqual(res.data["customer_phone"], "+48600100200")
+        self.assertTrue(res.data["url"])
+
+    def test_token_is_unique_across_bookings_and_manual_links(self):
+        from .models import Booking
+        from .payment_links import new_pay_token
+
+        customer = Customer.objects.create(phone="+48500222333")
+        Booking.objects.create(
+            customer=customer, pickup_address="A", dropoff_address="B",
+            scheduled_at=timezone.now() + timedelta(days=1), pay_token="AAAAAAAAAAA",
+        )
+        self._link().__class__.objects.update(token="BBBBBBBBBBB")
+        with patch("apps.bookings.payment_links.secrets.choice", side_effect=list("AAAAAAAAAAA" "BBBBBBBBBBB" "CCCCCCCCCCC")):
+            self.assertEqual(new_pay_token(), "CCCCCCCCCCC")
+
+    # --- /pay/<token> ------------------------------------------------------
+    def test_pay_link_creates_a_checkout_session_for_the_manual_link(self):
+        import stripe
+
+        link = self._link(description="Kraków → Balice")
+        with patch.object(stripe.checkout.Session, "create", return_value=self._session()) as create:
+            res = self.client.get(f"/api/pay/{link.token}/")
+
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data["url"], "https://checkout.stripe.com/c/pay/cs_m_1")
+        kwargs = create.call_args.kwargs
+        self.assertEqual(kwargs["line_items"][0]["price_data"]["unit_amount"], 2500)
+        self.assertEqual(kwargs["line_items"][0]["price_data"]["currency"], "eur")
+        self.assertEqual(kwargs["line_items"][0]["price_data"]["product_data"]["name"], "Transfer deposit")
+        self.assertEqual(kwargs["payment_method_types"], ["card"])
+        self.assertEqual(kwargs["customer_email"], "john@example.com")
+        self.assertEqual(kwargs["client_reference_id"], f"manual-{link.id}")
+        self.assertEqual(kwargs["payment_intent_data"]["metadata"]["manual_payment_link_id"], link.id)
+        self.assertEqual(kwargs["success_url"], f"https://transfer247.pl/pay/{link.token}")
+        link.refresh_from_db()
+        self.assertEqual(link.stripe_checkout_session_id, "cs_m_1")
+
+    def test_pln_link_offers_blik(self):
+        import stripe
+
+        link = self._link(language="pl", currency="pln", amount=Decimal("100"))
+        with patch.object(stripe.checkout.Session, "create", return_value=self._session()) as create:
+            self.client.get(f"/api/pay/{link.token}/")
+        self.assertEqual(create.call_args.kwargs["payment_method_types"], ["card", "blik"])
+
+    def test_pay_link_codes_for_expired_cancelled_and_paid(self):
+        from .models import ManualPaymentLink
+
+        expired = self._link()
+        ManualPaymentLink.objects.filter(id=expired.id).update(expires_at=timezone.now() - timedelta(minutes=1))
+        cancelled = self._link(note="x")
+        ManualPaymentLink.objects.filter(id=cancelled.id).update(status="CANCELLED")
+        paid = self._link(note="y")
+        ManualPaymentLink.objects.filter(id=paid.id).update(status="PAID")
+
+        for link, code in ((expired, "link_expired"), (cancelled, "link_unavailable"), (paid, "paid")):
+            res = self.client.get(f"/api/pay/{link.token}/")
+            self.assertEqual(res.status_code, 409)
+            self.assertEqual(res.data["code"], code)
+            self.assertEqual(res.data["language"], "en")
+
+    def test_completed_session_without_webhook_marks_the_link_paid(self):
+        import stripe
+        from django.core import mail
+
+        link = self._link()
+        link.stripe_checkout_session_id = "cs_m_1"
+        link.save()
+        done = self._session(status="complete", payment_status="paid", payment_intent="pi_x", amount_total=2500)
+        with patch.object(stripe.checkout.Session, "retrieve", return_value=done), \
+                patch.object(stripe.checkout.Session, "create") as create, \
+                patch("apps.fleet.push.send_push"):
+            res = self.client.get(f"/api/pay/{link.token}/")
+
+        self.assertEqual(res.data["code"], "paid")
+        create.assert_not_called()
+        link.refresh_from_db()
+        self.assertEqual(link.status, "PAID")
+        self.assertEqual(link.stripe_payment_intent_id, "pi_x")
+        self.assertEqual(len(mail.outbox), 2)  # customer confirmation + dispatcher
+
+    def test_checkout_session_lifetime_is_clamped_to_stripes_window(self):
+        from .manual_payment_links import checkout_expiry
+
+        now = timezone.now().timestamp()
+        one_hour = self._link(valid_hours=1)
+        self.assertAlmostEqual(checkout_expiry(one_hour), now + 3600, delta=60)
+        day = self._link(valid_hours=24)
+        self.assertAlmostEqual(checkout_expiry(day), now + 23 * 3600, delta=60)
+        almost_over = self._link(valid_hours=1)
+        almost_over.expires_at = timezone.now() + timedelta(minutes=5)
+        self.assertAlmostEqual(checkout_expiry(almost_over), now + 31 * 60, delta=60)
+
+    # --- webhook -----------------------------------------------------------
+    def test_webhook_marks_paid_once_and_emails_the_customer_from_the_brand(self):
+        from django.core import mail
+
+        from .models import Booking, Payment
+
+        link = self._link()
+        res, push = self._webhook({"manual_payment_link_id": str(link.id), "kind": "MANUAL"}, amount_received=2500)
+        self.assertEqual(res.status_code, 200)
+        link.refresh_from_db()
+        self.assertEqual(link.status, "PAID")
+        self.assertEqual(link.paid_amount, Decimal("25.00"))
+        self.assertEqual(link.stripe_payment_intent_id, "pi_manual_1")
+        self.assertIsNotNone(link.confirmation_sent_at)
+
+        customer_mail = next(m for m in mail.outbox if m.to == ["john@example.com"])
+        self.assertEqual(customer_mail.from_email, "kontakt@transfer247.pl")
+        self.assertIn("payment confirmation", customer_mail.subject)
+        self.assertIn("T247-M-", customer_mail.body)
+        self.assertIn("25 EUR", customer_mail.body)
+        self.assertIn("+48500999888", customer_mail.body)
+        self.assertTrue(any(m.to == ["szef@transfer247.pl"] for m in mail.outbox))
+        push.assert_called_once()
+        self.assertIn("John Smith", push.call_args.kwargs["body"])
+
+        # Stripe re-delivers the event: nothing happens twice.
+        sent = len(mail.outbox)
+        self._webhook({"manual_payment_link_id": str(link.id)})
+        self.assertEqual(len(mail.outbox), sent)
+        self.assertEqual(Payment.objects.count(), 0)
+        self.assertEqual(Booking.objects.count(), 0)
+
+    def test_failed_payment_leaves_the_link_payable(self):
+        link = self._link()
+        self._webhook({"manual_payment_link_id": str(link.id)}, event_type="payment_intent.payment_failed")
+        link.refresh_from_db()
+        self.assertEqual(link.status, "PENDING")
+
+    # --- app actions -------------------------------------------------------
+    def test_list_filters_and_detail_syncs_with_stripe(self):
+        import stripe
+
+        from .models import ManualPaymentLink
+
+        pending = self._link()
+        old = self._link(note="old")
+        ManualPaymentLink.objects.filter(id=old.id).update(expires_at=timezone.now() - timedelta(hours=1))
+
+        res = self.client.get(f"{self.URL}?status=PENDING", **self._auth(self.dispatcher))
+        self.assertEqual([row["id"] for row in res.data], [pending.id])
+        res = self.client.get(f"{self.URL}?status=EXPIRED", **self._auth(self.dispatcher))
+        self.assertEqual([row["effective_status"] for row in res.data], ["EXPIRED"])
+
+        pending.stripe_checkout_session_id = "cs_m_1"
+        pending.save()
+        done = self._session(status="complete", payment_status="paid", payment_intent="pi_y", amount_total=2500)
+        with patch.object(stripe.checkout.Session, "retrieve", return_value=done), patch("apps.fleet.push.send_push"):
+            res = self.client.get(f"{self.URL}{pending.id}/", **self._auth(self.dispatcher))
+        self.assertEqual(res.data["effective_status"], "PAID")
+
+    def test_cancel_expires_the_session_and_resend_rules(self):
+        import stripe
+
+        link = self._link()
+        link.stripe_checkout_session_id = "cs_m_1"
+        link.save()
+        with patch.object(stripe.checkout.Session, "retrieve", return_value=self._session()), \
+                patch.object(stripe.checkout.Session, "expire") as expire:
+            res = self.client.post(f"{self.URL}{link.id}/cancel/", **self._auth(self.dispatcher))
+        self.assertEqual(res.data["effective_status"], "CANCELLED")
+        expire.assert_called_once_with("cs_m_1")
+
+        res = self.client.post(
+            f"{self.URL}{link.id}/resend/", {"channel": "email"}, format="json", **self._auth(self.dispatcher),
+        )
+        self.assertEqual(res.status_code, 409)
+        res = self.client.post(
+            f"{self.URL}{link.id}/resend/", {"channel": "confirmation"}, format="json", **self._auth(self.dispatcher),
+        )
+        self.assertEqual(res.status_code, 409)
+
+    def test_expire_command_writes_expired(self):
+        from django.core.management import call_command
+
+        from .models import ManualPaymentLink
+
+        link = self._link()
+        ManualPaymentLink.objects.filter(id=link.id).update(expires_at=timezone.now() - timedelta(minutes=1))
+        call_command("expire_unpaid_bookings", stdout=open("/dev/null", "w"))
+        link.refresh_from_db()
+        self.assertEqual(link.status, "EXPIRED")
+
+    def test_me_returns_presets_for_dispatchers_only(self):
+        res = self.client.get("/api/fleet/driver/me/", **self._auth(self.dispatcher))
+        self.assertIn("Zaliczka za transfer", res.data["payment_link_presets"]["pl"])
+        self.assertEqual(res.data["payment_link_valid_hours"], [1, 12, 24])
+        res = self.client.get("/api/fleet/driver/me/", **self._auth(self.plain_driver))
+        self.assertNotIn("payment_link_presets", res.data)
+
+
+class BookingPaymentStateTests(TestCase):
+    def test_three_states(self):
+        from .models import Booking
+
+        booking = Booking(
+            customer=Customer.objects.create(phone="+48500222333"), pickup_address="A", dropoff_address="B",
+            scheduled_at=timezone.now(),
+        )
+        self.assertEqual(booking.payment_state, "UNPAID")
+        booking.paid_at = timezone.now()
+        self.assertEqual(booking.payment_state, "DEPOSIT_PAID")
+        booking.remainder_paid_at = timezone.now()
+        self.assertEqual(booking.payment_state, "PAID_IN_FULL")

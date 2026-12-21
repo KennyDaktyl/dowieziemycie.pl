@@ -1,4 +1,7 @@
 export type Currency = "pln" | "eur";
+export type PaymentState = "UNPAID" | "DEPOSIT_PAID" | "PAID_IN_FULL";
+export type Language = "pl" | "en" | "de";
+export type SiteCode = "transfer247" | "dowieziemycie";
 
 export interface DriverBooking {
   id: number;
@@ -18,6 +21,10 @@ export interface DriverBooking {
   child_seat_ages: number[];
   bike_count: number;
   status: string;
+  /** How much is paid, independent of the ride's progress (the balance
+   * often lands after the ride). Missing on an old server — fall back to
+   * paid_at / remainder_paid_at. */
+  payment_state?: PaymentState;
   distance_km: string | null;
   actual_distance_km: number | null;
   duration_minutes: number | null;
@@ -48,4 +55,43 @@ export interface DriverBooking {
   tracking_code_expires_at: string | null;
   assigned_driver_id: number | null;
   assigned_driver_name: string | null;
+}
+
+export type ManualLinkStatus = "PENDING" | "PAID" | "EXPIRED" | "CANCELLED";
+
+/** A payment link the dispatcher made by hand ("Płatności" tab). */
+export interface ManualPaymentLink {
+  id: number;
+  reference: string;
+  site: SiteCode;
+  language: Language;
+  currency: Currency;
+  product_name: string;
+  description: string;
+  amount: string;
+  customer_name: string;
+  customer_email: string;
+  customer_phone: string;
+  note: string;
+  booking: number | null;
+  status: ManualLinkStatus;
+  /** PENDING past expires_at already reads EXPIRED here. */
+  effective_status: ManualLinkStatus;
+  expires_at: string;
+  paid_at: string | null;
+  paid_amount: string | null;
+  url: string;
+  link_sent_email_at: string | null;
+  link_sent_sms_at: string | null;
+  confirmation_sent_at: string | null;
+  created_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** What creating / resending reports about delivery. */
+export interface LinkDelivery {
+  email_sent: boolean;
+  sms_sent: boolean;
+  sms_error: string | null;
 }

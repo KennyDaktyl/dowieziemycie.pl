@@ -36,7 +36,9 @@ export function TopTabBar({ state, descriptors, navigation }: BottomTabBarProps)
           return (
             <Pressable key={route.key} onPress={onPress} style={styles.tab}>
               {options.tabBarIcon?.({ focused, color, size: 22 })}
-              <Text numberOfLines={1} style={[styles.label, { color }]}>
+              {/* Six tabs for a dispatcher on a ~360 dp phone leave ~60 dp a
+                  label — shrink a long one ("Wolne kursy") instead of cutting it. */}
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.label, { color }]}>
                 {label}
               </Text>
             </Pressable>

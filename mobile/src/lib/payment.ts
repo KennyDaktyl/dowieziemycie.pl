@@ -1,3 +1,4 @@
+import { paymentStateOf } from "./booking-status";
 import type { StatusTone } from "./theme";
 import type { Currency, DriverBooking } from "./types";
 
@@ -46,12 +47,13 @@ export function paymentAmounts(booking: DriverBooking): { paid: number; remainin
  * label + color so it can render as one prominent badge instead of a
  * "Płatność" row buried among a dozen other equally-styled rows. */
 export function paymentStatus(booking: DriverBooking): { label: string; tone: StatusTone } {
-  if (booking.remainder_paid_at) return { label: "Zapłacono w całości", tone: "green" };
-  if (booking.paid_at) {
+  const state = paymentStateOf(booking);
+  if (state === "PAID_IN_FULL") return { label: "Opłacono całość", tone: "green" };
+  if (state === "DEPOSIT_PAID") {
     const amounts = paymentAmounts(booking);
     const remaining =
       amounts && amounts.remaining > 0 ? ` — do pobrania: ${formatMoney(amounts.remaining, amounts.currency)}` : "";
-    return { label: `Zaliczka wpłacona${remaining}`, tone: "amber" };
+    return { label: `Opłacono zaliczkę${remaining}`, tone: "amber" };
   }
   return { label: "Nieopłacone", tone: "red" };
 }

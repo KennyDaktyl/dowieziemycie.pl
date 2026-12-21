@@ -30,8 +30,8 @@ from .payments import PaymentError, deposit_in_currency, remainder_in_currency
 from .services import BookingPaymentError, resolve_payable_amount
 
 # Stripe: a Checkout Session must live at least 30 minutes and at most 24 hours.
-_STRIPE_MIN_LIFETIME = timedelta(minutes=31)
-_STRIPE_MAX_LIFETIME = timedelta(hours=23)
+STRIPE_MIN_LIFETIME = timedelta(minutes=31)
+STRIPE_MAX_LIFETIME = timedelta(hours=23)
 
 _TOKEN_ALPHABET = string.ascii_letters + string.digits
 
@@ -41,7 +41,7 @@ _PAID_STATUSES = (
 
 
 class PaymentLinkError(Exception):
-    """`code` is one of expired | already_paid | unavailable — the /pay page
+    """`code` is one of expired | already_paid | paid | unavailable — the /pay page
     maps it to a message in the customer's language."""
 
     def __init__(self, code: str, detail: str):
@@ -50,15 +50,22 @@ class PaymentLinkError(Exception):
         self.detail = detail
 
 
+def new_pay_token() -> str:
+    """A fresh /pay/<token> token. Letters+digits only (no "-"/"_"): SMS apps
+    trim trailing punctuation off auto-linked URLs. 11 chars ~ 65 bits.
+    Unique across bookings AND manual payment links — /pay/<token> serves both."""
+    from .models import ManualPaymentLink
+
+    while True:
+        token = "".join(secrets.choice(_TOKEN_ALPHABET) for _ in range(11))
+        if not Booking.objects.filter(pay_token=token).exists() and \
+                not ManualPaymentLink.objects.filter(token=token).exists():
+            return token
+
+
 def ensure_pay_token(booking: Booking) -> str:
     if not booking.pay_token:
-        while True:
-            # Letters+digits only (no "-"/"_"): SMS apps trim trailing punctuation
-            # off auto-linked URLs. 11 chars ~ 65 bits.
-            token = "".join(secrets.choice(_TOKEN_ALPHABET) for _ in range(11))
-            if not Booking.objects.filter(pay_token=token).exists():
-                break
-        booking.pay_token = token
+        booking.pay_token = new_pay_token()
         booking.save(update_fields=["pay_token"])
     return booking.pay_token
 
@@ -103,11 +110,11 @@ def _checkout_expiry(booking: Booking, kind: str):
     if kind == Payment.Kind.DEPOSIT and booking.payment_deadline:
         expiry = booking.payment_deadline
     else:
-        expiry = now + _STRIPE_MAX_LIFETIME
-    return int(min(max(expiry, now + _STRIPE_MIN_LIFETIME), now + _STRIPE_MAX_LIFETIME).timestamp())
+        expiry = now + STRIPE_MAX_LIFETIME
+    return int(min(max(expiry, now + STRIPE_MIN_LIFETIME), now + STRIPE_MAX_LIFETIME).timestamp())
 
 
-def _stripe_ready() -> None:
+def stripe_ready() -> None:
     if not settings.STRIPE_SECRET_KEY:
         raise PaymentError("Płatności online nie są jeszcze skonfigurowane.")
     stripe.api_key = settings.STRIPE_SECRET_KEY
@@ -120,7 +127,7 @@ def resolve_payment_link(booking: Booking) -> dict:
     kind, amount = amount_due(booking)
     currency = booking.payment_currency
     language = normalize_language(booking.language)
-    _stripe_ready()
+    stripe_ready()
 
     existing = (
         booking.payments.filter(kind=kind, status=Payment.Status.PENDING, currency=currency, amount=amount)

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { bookingRef } from "@/lib/booking-ref";
-import { bookingStatusInfo } from "@/lib/booking-status";
+import { bookingStatusInfo, paymentBadge } from "@/lib/booking-status";
 import { extrasSummary } from "@/lib/extras";
 import { shortAddress } from "@/lib/format";
 import { amountsIn, formatMoney } from "@/lib/payment";
@@ -32,7 +32,8 @@ export function BookingCard({
   onPress?: () => void;
   footer?: ReactNode;
 }) {
-  const status = bookingStatusInfo(booking.status);
+  const status = bookingStatusInfo(booking.status, booking);
+  const payment = paymentBadge(booking);
   const extras = extrasSummary(booking);
   const showMap =
     ACTIVE_STATUSES.includes(booking.status) && booking.pickup_lat != null && booking.pickup_lng != null;
@@ -43,7 +44,10 @@ export function BookingCard({
         <Text style={styles.site}>
           {siteLabel(booking.site)} · {bookingRef(booking)}
         </Text>
-        <StatusBadge label={status.label} tone={status.tone} size="sm" />
+        <View style={styles.badges}>
+          <StatusBadge label={status.label} tone={status.tone} size="sm" />
+          {payment && <StatusBadge label={payment.label} tone={payment.tone} size="sm" />}
+        </View>
       </View>
       <Text style={styles.route}>
         {shortAddress(booking.pickup_address)} → {shortAddress(booking.dropoff_address)}
@@ -99,6 +103,7 @@ const styles = StyleSheet.create({
   },
   cardPressed: { opacity: 0.85 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
+  badges: { alignItems: "flex-end", gap: 4 },
   site: { color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
   route: { color: colors.text, fontSize: 15.5, fontWeight: "700", marginTop: 4 },
   meta: { color: colors.muted, fontSize: 12.5, marginTop: 2 },

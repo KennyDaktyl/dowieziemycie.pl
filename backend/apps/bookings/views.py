@@ -7,7 +7,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Booking, Coupon, DaysOff, LocalFarePolicy, Payment, PricingTier
+from .manual_payment_links import mark_manual_link_paid, resolve_manual_payment_link
+from .models import Booking, Coupon, DaysOff, LocalFarePolicy, ManualPaymentLink, Payment, PricingTier
 from .notifications import notify_customer_of_payment_received, notify_dispatcher_of_customer_cancellation
 from .payment_links import PaymentLinkError, expire_open_checkout_sessions, resolve_payment_link
 from .payments import (
@@ -284,6 +285,13 @@ def _intent_metadata(intent, key):
         return None
 
 
+def _intent_field(obj, key):
+    try:
+        return obj[key]
+    except (KeyError, TypeError):
+        return None
+
+
 class StripeWebhookView(APIView):
     """POST /api/payments/stripe-webhook/ — public (Stripe signs the payload
     instead of us authenticating the caller). Raw body is required for
@@ -314,6 +322,31 @@ class StripeWebhookView(APIView):
 
         intent = event["data"]["object"]
         payment_intent_id = intent["id"]
+
+        # A dispatcher-made payment link (no booking behind it) — settled on
+        # its own row, never through Payment/Booking.
+        manual_id = _intent_metadata(intent, "manual_payment_link_id")
+        if event["type"].startswith("payment_intent.") and str(manual_id or "").isdigit():
+            if event["type"] == "payment_intent.succeeded":
+                mark_manual_link_paid(
+                    int(manual_id), payment_intent_id=payment_intent_id,
+                    amount_minor=_intent_field(intent, "amount_received"),
+                )
+            else:
+                # A failed attempt leaves the link payable — the customer can retry.
+                logger.info("Stripe %s dla ręcznego linku %s", event["type"], manual_id)
+            return Response({"received": True})
+
+        if event["type"] == "checkout.session.completed":
+            # Fallback only (the endpoint subscribes to payment_intent.* today).
+            reference = _intent_field(intent, "client_reference_id") or ""
+            if reference.startswith("manual-") and reference[7:].isdigit() \
+                    and _intent_field(intent, "payment_status") == "paid":
+                mark_manual_link_paid(
+                    int(reference[7:]), payment_intent_id=_intent_field(intent, "payment_intent"),
+                    amount_minor=_intent_field(intent, "amount_total"),
+                )
+            return Response({"received": True})
 
         if event["type"] == "payment_intent.succeeded":
             payment = Payment.objects.filter(stripe_payment_intent_id=payment_intent_id).first()
@@ -362,6 +395,9 @@ class PaymentLinkView(APIView):
     def get(self, request, token):
         booking = Booking.objects.select_related("customer").filter(pay_token=token).first()
         if not booking:
+            manual = ManualPaymentLink.objects.filter(token=token).first()
+            if manual:
+                return self._manual(manual)
             return Response(
                 {"detail": "Nie znaleziono płatności.", "code": "unavailable", "language": "pl"},
                 status=status.HTTP_404_NOT_FOUND,
@@ -379,3 +415,22 @@ class PaymentLinkView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         return Response({**result, "amount": str(result["amount"]), "language": booking.language})
+
+    @staticmethod
+    def _manual(link):
+        """A dispatcher-made link (ManualPaymentLink) — same response shape;
+        its own codes (paid / link_expired / link_unavailable / processing)
+        because the booking wording ("this ride is paid") doesn't fit."""
+        try:
+            result = resolve_manual_payment_link(link)
+        except PaymentLinkError as exc:
+            return Response(
+                {"detail": exc.detail, "code": exc.code, "language": link.language},
+                status=status.HTTP_409_CONFLICT,
+            )
+        except PaymentError as exc:
+            return Response(
+                {"detail": str(exc), "code": "error", "language": link.language},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({**result, "amount": str(result["amount"]), "language": link.language})

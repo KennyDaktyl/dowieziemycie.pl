@@ -43,6 +43,17 @@ który explicite wolno trzymać aktywnym w tle, właśnie do lokalizacji.
   `POST /api/fleet/driver/push-token/`. Backend wysyła push przez Expo Push
   Service (`apps/fleet/push.py`) przy każdej nowej rezerwacji.
 
+## Zakładka „Płatności” (tylko dyspozytor)
+
+Ręczne linki płatności Stripe dla klientów, którzy zadzwonili zamiast rezerwować na stronie.
+Dyspozytor wpisuje markę, produkt, kwotę (PLN/EUR), dane klienta i ważność (1 / 12 / 24 h);
+aplikacja może wysłać link e-mailem lub SMS-em, a link da się też udostępnić lub skopiować.
+Link ma postać `https://<marka>/pay/<token>`, tak jak linki do rezerwacji. Sesja Stripe Checkout
+powstaje dopiero po kliknięciu. Po wpłacie webhook (`payment_intent.succeeded`) oznacza link
+jako opłacony, klient dostaje e-mail z potwierdzeniem od właściwej marki, a dyspozytor e-mail
+i powiadomienie push. API: `/api/fleet/driver/payment-links/` (backend: `apps/bookings/manual_payment_links.py`).
+Wygasłe linki oznacza cron `expire_unpaid_bookings`.
+
 ## Uruchomienie lokalnie (podgląd bez budowania APK)
 
 ```sh

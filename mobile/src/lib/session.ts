@@ -15,6 +15,11 @@ export interface DriverProfile {
   vehicle_name: string | null;
   vehicle_plate: string | null;
   is_dispatcher: boolean;
+  /** Dispatchers only: product-name chips per customer language and the
+   * allowed lifetimes (hours) for the "Płatności" tab's form. */
+  payment_link_presets?: Record<string, string[]>;
+  payment_link_valid_hours?: number[];
+  payment_link_default_valid_hours?: number;
 }
 
 export async function saveSession(access: string, refresh: string, driver: DriverProfile) {

@@ -23,10 +23,24 @@ export async function fetchWithTimeout(url: string, init: RequestInit = {}, ms =
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** DRF field errors ({"amount": ["…"]}) — shown next to the form fields. */
+  fieldErrors: Record<string, string>;
+  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}) {
     super(message);
     this.status = status;
+    this.fieldErrors = fieldErrors;
   }
+}
+
+function fieldErrorsOf(data: unknown): Record<string, string> {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+    if (key === "detail") continue;
+    const first = Array.isArray(value) ? value[0] : value;
+    if (typeof first === "string") out[key] = first;
+  }
+  return out;
 }
 
 export const SESSION_EXPIRED_MESSAGE = "Sesja wygasła. Zaloguj się ponownie.";
@@ -81,7 +95,9 @@ export async function apiFetch<T>(path: string, token: string | null, init?: Req
 
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(res.status, data?.detail ?? "Wystąpił błąd. Spróbuj ponownie.");
+    const fields = fieldErrorsOf(data);
+    const message = data?.detail ?? Object.values(fields)[0] ?? "Wystąpił błąd. Spróbuj ponownie.";
+    throw new ApiError(res.status, message, fields);
   }
   return data as T;
 }
