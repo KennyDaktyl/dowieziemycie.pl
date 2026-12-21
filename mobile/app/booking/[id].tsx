@@ -21,6 +21,7 @@ import { apiFetch, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { bookingRef } from "@/lib/booking-ref";
 import { bookingStatusInfo } from "@/lib/booking-status";
+import { childSeatsLabel } from "@/lib/extras";
 import { shortAddress } from "@/lib/format";
 import { openNavigation } from "@/lib/navigation";
 import { amountsIn, formatDateTime, formatDuration, formatMoney, paymentAmounts, paymentStatus } from "@/lib/payment";
@@ -576,6 +577,8 @@ export default function BookingDetailScreen() {
         <Section title="Szczegóły kursu" icon="information-circle">
           <Row label="Termin" value={formatDateTime(booking.scheduled_at)} />
           <Row label="Pasażerowie" value={String(booking.passenger_count)} />
+          {childSeatsLabel(booking) && <Row label="Foteliki dla dzieci" value={childSeatsLabel(booking)!} />}
+          {booking.bike_count > 0 && <Row label="Rowery" value={String(booking.bike_count)} />}
           {booking.flight_number && <Row label="Numer lotu" value={booking.flight_number} />}
           {booking.started_at && <Row label="Rozpoczęcie" value={formatDateTime(booking.started_at)} />}
           {booking.completed_at && <Row label="Zakończenie" value={formatDateTime(booking.completed_at)} />}

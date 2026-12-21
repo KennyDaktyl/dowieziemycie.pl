@@ -1,7 +1,7 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 
-import { API_BASE_URL } from "./api";
+import { API_BASE_URL, fetchWithTimeout } from "./api";
 import { getAccessToken } from "./session";
 import { renewStoredSession } from "./token-refresh";
 
@@ -31,7 +31,7 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
 
   const body = JSON.stringify({ lat: round6(latest.coords.latitude), lng: round6(latest.coords.longitude) });
   const send = (bearer: string) =>
-    fetch(`${API_BASE_URL}/api/fleet/driver/position/`, {
+    fetchWithTimeout(`${API_BASE_URL}/api/fleet/driver/position/`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer}` },
       body,

@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "./api";
+import { API_BASE_URL, fetchWithTimeout } from "./api";
 import { getCredentials, getRefreshToken, saveTokens, type DriverProfile, type SavedCredentials } from "./session";
 
 export interface RenewedSession {
@@ -9,7 +9,7 @@ export interface RenewedSession {
 }
 
 async function post(path: string, body: unknown): Promise<Response> {
-  return fetch(`${API_BASE_URL}${path}`, {
+  return fetchWithTimeout(`${API_BASE_URL}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

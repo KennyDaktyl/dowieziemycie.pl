@@ -14,6 +14,9 @@ export interface DriverBooking {
   flight_number: string;
   scheduled_at: string;
   passenger_count: number;
+  /** Age of each child who needs a child seat / booster (empty = none). */
+  child_seat_ages: number[];
+  bike_count: number;
   status: string;
   distance_km: string | null;
   actual_distance_km: number | null;

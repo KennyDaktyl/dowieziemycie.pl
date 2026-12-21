@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { bookingRef } from "@/lib/booking-ref";
 import { bookingStatusInfo } from "@/lib/booking-status";
+import { extrasSummary } from "@/lib/extras";
 import { shortAddress } from "@/lib/format";
 import { amountsIn, formatMoney } from "@/lib/payment";
 import { siteLabel } from "@/lib/site";
@@ -32,6 +33,7 @@ export function BookingCard({
   footer?: ReactNode;
 }) {
   const status = bookingStatusInfo(booking.status);
+  const extras = extrasSummary(booking);
   const showMap =
     ACTIVE_STATUSES.includes(booking.status) && booking.pickup_lat != null && booking.pickup_lng != null;
 
@@ -55,6 +57,7 @@ export function BookingCard({
         {" · "}
         {booking.passenger_count} os.
       </Text>
+      {extras && <Text style={styles.extras}>{extras}</Text>}
       <Text style={styles.price}>
         {amountsIn(booking).total != null
           ? formatMoney(amountsIn(booking).total, booking.payment_currency ?? "pln")
@@ -99,6 +102,10 @@ const styles = StyleSheet.create({
   site: { color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
   route: { color: colors.text, fontSize: 15.5, fontWeight: "700", marginTop: 4 },
   meta: { color: colors.muted, fontSize: 12.5, marginTop: 2 },
+  extras: {
+    alignSelf: "flex-start", marginTop: 6, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6,
+    backgroundColor: colors.amberSoft, color: colors.amber, fontSize: 12.5, fontWeight: "700",
+  },
   price: { color: colors.text, fontSize: 20, fontWeight: "800", marginTop: 8 },
   mapWrap: { marginTop: 10 },
 });

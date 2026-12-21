@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
@@ -140,3 +140,25 @@ class SmsSafeTests(TestCase):
         for raw, expected in cases.items():
             self.assertEqual(sms_safe(raw), expected)
             self.assertTrue(sms_safe(raw).isascii())
+
+
+class SmsApiAcceptedLogTests(TestCase):
+    """Every SMS the SMSAPI gateway accepts is logged with its message id, so
+    a "the customer got no SMS" report can be checked against the panel."""
+
+    @override_settings(SMSAPI_TOKEN="t", SMSAPI_SENDER_NAME="", SMSAPI_SENDER_NAMES={"transfer247": "transfer247"})
+    def test_logs_the_gateway_message_id_with_a_masked_number(self):
+        from unittest.mock import MagicMock, patch
+
+        from apps.accounts.sms import SmsApiBackend
+
+        response = MagicMock()
+        response.json.return_value = {"count": 1, "list": [{"id": "ABC123", "status": "QUEUE", "parts": 1}]}
+        with patch("apps.accounts.sms.requests.post", return_value=response) as post, \
+                self.assertLogs("apps.accounts.sms", level="INFO") as logs:
+            SmsApiBackend().send_message("+447792045276", "Your ride has started.", "transfer247")
+        self.assertEqual(post.call_args.kwargs["data"]["from"], "transfer247")
+        line = logs.output[0]
+        self.assertIn("id=ABC123", line)
+        self.assertIn("+447***276", line)
+        self.assertNotIn("7792045", line)

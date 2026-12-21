@@ -91,6 +91,14 @@ class SmsApiBackend(SmsBackend):
         body = response.json()
         if "error" in body:
             raise RuntimeError(f"SMSAPI.pl error {body['error']}: {body.get('message')}")
+        # Proof of what the gateway accepted (look the id up in the SMSAPI
+        # panel) — without it a "the customer got no SMS" report could not be
+        # told apart from a send that never happened. Number masked.
+        for item in body.get("list", []):
+            logger.info(
+                "SMS przyjęty przez SMSAPI: id=%s do=%s***%s status=%s części=%s nadawca=%s",
+                item.get("id"), phone[:4], phone[-3:], item.get("status"), item.get("parts"), sender_name or "-",
+            )
 
 
 _BACKENDS = {

@@ -1,5 +1,26 @@
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? "https://api.dowieziemycie.pl";
 
+/** React Native's fetch has NO timeout on Android: with a weak signal a
+ * request can hang for hours, leaving a button spinning forever and — if it
+ * was a session renewal — every later request waiting on it, so the app
+ * looked frozen and could not even be logged out of. Every call to the
+ * server goes through this instead: it gives up after `ms` and throws, which
+ * the callers already treat as "offline, try again". */
+export const REQUEST_TIMEOUT_MS = 20_000;
+
+export async function fetchWithTimeout(url: string, init: RequestInit = {}, ms = REQUEST_TIMEOUT_MS): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (controller.signal.aborted) throw new Error("Brak połączenia z serwerem (przekroczony czas). Spróbuj ponownie.");
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -28,7 +49,7 @@ export function setAuthHandlers(handlers: AuthHandlers | null) {
 }
 
 async function request(path: string, token: string | null, init?: RequestInit): Promise<Response> {
-  return fetch(`${API_BASE_URL}${path}`, {
+  return fetchWithTimeout(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
